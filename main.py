@@ -26,7 +26,9 @@ DISPLAY_WINDOW = bool(os.environ.get("DISPLAY_WINDOW"))
 
 
 class MainExecutor:
-    STATUS = "LineFollow"  # 当前任务状态，还有巡线LineFollow、避障Avoidance、放置Place、夹取Pick、上台阶UpStairs
+    # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs
+    STATUS = "LineFollow"
+    FLAG = False  # 标记是否已完成避障，如果完成未避障找不到线就进入避障状态
 
 
     # 初始化
@@ -57,6 +59,7 @@ class MainExecutor:
     # 巡线任务主流程
     def line_follow(self):
         try:
+            count = 1000  # 超过n次未检测到线就进入避障状态
             while True:
                 time.sleep(0.5)  # 控制循环频率
                 # PID控制器变量
@@ -70,13 +73,21 @@ class MainExecutor:
                     continue
 
                 # 检测ArUco标记
-                aruco_found, marker_id, marker_pos = detect_aruco_and_check_block(frame)
-                if aruco_found:
+                is_found, marker_id, marker_pos = detect_aruco_and_check_block(frame)
+                if is_found:
                     print(f"检测到ArUco标记 {marker_id}，位置: {marker_pos}，停止运动...")
                     self.sport_client.StopMove()
+                    if marker_id == 0:
+                        self.STATUS = "Place1"
+                        return
+                    if marker_id == 1:
+                        self.STATUS = "Place2"
+                        return
+                    if marker_id == 2:
+                        self.STATUS = "UpStairs"
+                        return
                     # 在此处执行任务（例如拾取、放下等）
                     time.sleep(ARUCO_STOP_TIME)
-                    continue  # 可选择在任务后继续巡线
 
                 # 检测线并计算转向
                 processed_frame, line_center_x, yaw_output = compute_line_steering(frame, YAW_RANGE)
@@ -122,10 +133,16 @@ class MainExecutor:
 
                     # 保存当前误差用于下一次迭代
                     prev_error = error
-                else:
-                    # 未检测到线，停止运动
-                    print("未检测到线，停止运动")
+
+                else:  # 如果未检测到线
+                    print("未检测到线")
+                    count -= 1
+                    if self.FLAG is False and count <= 0:
+                        self.STATUS = "Avoidance"
+                        return
                     self.sport_client.StopMove()
+                    self.STATUS = "STOP"
+                    return
 
         except Exception as e:
             print(f"[line_follow]程序异常退出: {e}")
@@ -134,22 +151,51 @@ class MainExecutor:
 
     # 避障任务主流程
     def avoidance(self):
-        pass
+        try:
+            print("正在执行避障任务")
+        except Exception as e:
+            print(f"[avoidance]程序异常退出: {e}")
+            raise e
 
 
-    # 放置任务主流程
-    def place(self):
-        pass
+    # 第一次放置任务主流程
+    def place1(self):
+        try:
+            print("正在执行第一次放置任务")
+            self.STATUS = "Pick"
+        except Exception as e:
+            print(f"[place1]程序异常退出: {e}")
+            raise e
+
+
+    # 第二次放置任务主流程
+    def place2(self):
+        try:
+            print("正在执行第二次放置任务")
+            self.STATUS = "LineFollow"
+        except Exception as e:
+            print(f"[place2]程序异常退出: {e}")
+            raise e
 
 
     # 夹取任务主流程
     def pick(self):
-        pass
+        try:
+            print("正在执行夹取任务")
+            self.STATUS = "LineFollow"
+        except Exception as e:
+            print(f"[pick]程序异常退出: {e}")
+            raise e
 
 
     # 上台阶任务主流程
     def up_stairs(self):
-        pass
+        try:
+            print("正在执行上台阶任务")
+            self.STATUS = "LineFollow"
+        except Exception as e:
+            print(f"[up_stairs]程序异常退出: {e}")
+            raise e
 
 
     # 运行主程序
@@ -168,15 +214,20 @@ class MainExecutor:
                     self.line_follow()
                 elif self.STATUS == "Avoidance":
                     print("执行避障任务")
-                elif self.STATUS == "Place":
-                    print("执行放置物资任务")
+                elif self.STATUS == "Place1":
+                    print("执行第一次放置物资任务")
+                    self.place1()
+                elif self.STATUS == "Place2":
+                    print("执行第二次放置物资任务")
+                    self.place2()
                 elif self.STATUS == "Pick":
                     print("执行夹取物资任务")
+                    self.pick()
                 elif self.STATUS == "UpStairs":
                     print("执行上台阶任务")
+                    self.up_stairs()
                 else:
                     print(f"当前任务状态: {self.STATUS}")
-                    time.sleep(1)
 
         except Exception as e:
             print(str(e))
