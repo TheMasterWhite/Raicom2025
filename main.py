@@ -25,7 +25,7 @@ DISPLAY_WINDOW = bool(os.environ.get("DISPLAY_WINDOW"))
 
 
 class MainExecutor:
-    STATUS = "STOP"  # 当前任务状态，还有巡线LineFollow、避障Avoidance、放置Place、夹取Pick、上台阶UpStairs
+    STATUS = "LineFollow"  # 当前任务状态，还有巡线LineFollow、避障Avoidance、放置Place、夹取Pick、上台阶UpStairs
 
 
     # 初始化
@@ -38,7 +38,7 @@ class MainExecutor:
 
         # 初始化RealSense相机
         self.rs_pipeline = initialize_camera()
-        if rs_pipeline is None:
+        if self.rs_pipeline is None:
             raise Exception("无法初始化RealSense相机，程序退出")
 
         # 初始化DDS通信
@@ -62,7 +62,7 @@ class MainExecutor:
                 prev_error = 0
                 integral = 0
                 # 从RealSense相机获取图像
-                frame = get_frame_from_camera(rs_pipeline)
+                frame = get_frame_from_camera(self.rs_pipeline)
                 if frame is None:
                     print("图像采集错误，跳过...")
                     time.sleep(0.1)
@@ -182,8 +182,8 @@ class MainExecutor:
             # 停止机器人
             self.sport_client.StopMove()
             # 停止RealSense相机流
-            if rs_pipeline:
-                rs_pipeline.stop()
+            if self.rs_pipeline:
+                self.rs_pipeline.stop()
                 print("已停止RealSense相机")
             # 关闭图像窗口
             if DISPLAY_WINDOW:
