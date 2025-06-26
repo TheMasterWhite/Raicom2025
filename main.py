@@ -126,7 +126,6 @@ class MainExecutor:
                     # 未检测到线，停止运动
                     print("未检测到线，停止运动")
                     self.sport_client.StopMove()
-                    time.sleep(0.1)
 
         except Exception as e:
             print(f"程序异常退出: {e}")
@@ -181,6 +180,8 @@ class MainExecutor:
 
         except Exception as e:
             print(str(e))
+
+        finally:
             # 停止机器人
             self.sport_client.StopMove()
             # 停止RealSense相机流
