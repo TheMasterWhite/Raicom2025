@@ -11,7 +11,7 @@ from config import *
 
 
 class MainExecutor:
-    STATUS = "LineFollow"  # 当前任务状态，还有避障Avoidance、放置Place，夹取Pick，上台阶UpStairs
+    STATUS = "STOP"  # 当前任务状态，还有巡线LineFollow、避障Avoidance、放置Place、夹取Pick、上台阶UpStairs
 
 
     # 初始化
@@ -43,6 +43,7 @@ class MainExecutor:
     def line_follow(self):
         try:
             while True:
+                time.sleep(0.5)  # 控制循环频率
                 # PID控制器变量
                 prev_error = 0
                 integral = 0
@@ -112,63 +113,67 @@ class MainExecutor:
                     self.sport_client.StopMove()
                     time.sleep(0.1)
 
-                time.sleep(0.5)  # 控制循环频率
-
         except Exception as e:
             print(f"程序异常退出: {e}")
 
 
+    # 避障任务主流程
+    def avoidance(self):
+        pass
+
+
+    # 放置任务主流程
+    def place(self):
+        pass
+
+
+    # 夹取任务主流程
+    def pick(self):
+        pass
+
+
+    # 上台阶任务主流程
+    def up_stairs(self):
+        pass
+
+
     # 运行主程序
     def run(self):
-        print("启动多模态巡检主程序...")
-
+        wait_time = 10  # 启动程序之后等待时间
+        print(f"多模态巡检主程序已启动，等待{wait_time}秒后启动")
+        time.sleep(wait_time)
         try:
-            try:
-                while True:
-                    if self.STATUS == "LineFollow":
-                        print("执行巡线任务")
-                        self.line_follow()
-                    elif self.STATUS == "Avoidance":
-                        print("执行避障任务")
-                    elif self.STATUS == "Place":
-                        print("执行放置物资任务")
-                    elif self.STATUS == "Pick":
-                        print("执行夹取物资任务")
-                    elif self.STATUS == "UpStairs":
-                        print("执行上台阶任务")
-                    else:
-                        print(f"当前任务状态: {self.STATUS}")
-                        time.sleep(1)
-
-            except KeyboardInterrupt:
-                print("程序被用户中断")
-
-            finally:
-                # 停止机器人
-                self.sport_client.StopMove()
-
-                # 停止RealSense相机流
-                if rs_pipeline:
-                    rs_pipeline.stop()
-                    print("已停止RealSense相机")
-
-                # 关闭图像窗口
-                if DISPLAY_WINDOW:
-                    cv2.destroyAllWindows()
+            while True:
+                # 0.5秒检测一次任务状态
+                time.sleep(0.5)
+                if self.STATUS == "STOP":
+                    self.sport_client.StopMove()
+                elif self.STATUS == "LineFollow":
+                    print("执行巡线任务")
+                    self.line_follow()
+                elif self.STATUS == "Avoidance":
+                    print("执行避障任务")
+                elif self.STATUS == "Place":
+                    print("执行放置物资任务")
+                elif self.STATUS == "Pick":
+                    print("执行夹取物资任务")
+                elif self.STATUS == "UpStairs":
+                    print("执行上台阶任务")
+                else:
+                    print(f"当前任务状态: {self.STATUS}")
+                    time.sleep(1)
 
         except Exception as e:
-            print(f"程序错误: {e}")
-            # 清理资源
-            if 'sport_client' in locals():
-                try:
-                    self.sport_client.StopMove()
-                except:
-                    pass
-            if 'rs_pipeline' in locals() and rs_pipeline:
-                try:
-                    rs_pipeline.stop()
-                except:
-                    pass
+            print(str(e))
+            # 停止机器人
+            self.sport_client.StopMove()
+            # 停止RealSense相机流
+            if rs_pipeline:
+                rs_pipeline.stop()
+                print("已停止RealSense相机")
+            # 关闭图像窗口
+            if DISPLAY_WINDOW:
+                cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":
