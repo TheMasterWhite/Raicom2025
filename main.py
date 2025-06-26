@@ -2,6 +2,7 @@ import os
 import time
 import sys
 import cv2
+import ast
 import numpy as np
 from unitree_sdk2py.core.channel import ChannelFactoryInitialize
 from unitree_sdk2py.go2.sport.sport_client import SportClient
@@ -15,7 +16,7 @@ load_dotenv(".env")
 NETWORK_INTERFACE = str(os.environ.get("NETWORK_INTERFACE"))
 FORWARD_SPEED = float(os.environ.get("FORWARD_SPEED"))
 SLOW_SPEED = float(os.environ.get("SLOW_SPEED"))
-YAW_RANGE = list(os.environ.get("YAW_RANGE"))
+YAW_RANGE = ast.literal_eval(os.environ.get("YAW_RANGE"))
 KP = float(os.environ.get("KP"))
 KD = float(os.environ.get("KD"))
 KI = float(os.environ.get("KI"))
@@ -128,7 +129,7 @@ class MainExecutor:
                     self.sport_client.StopMove()
 
         except Exception as e:
-            print(f"程序异常退出: {e}")
+            print(f"[line_follow]程序异常退出: {e}")
             raise e
 
 
