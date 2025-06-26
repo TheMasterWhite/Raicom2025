@@ -168,7 +168,7 @@ def initialize_camera():
         return pipeline
     except Exception as e:
         print(f"RealSense相机初始化失败: {e}")
-        return None
+        raise e
 
 
 def get_frame_from_camera(pipeline):
