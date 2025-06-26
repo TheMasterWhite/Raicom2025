@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import math
 import pyrealsense2 as rs
-from ..config import *
+from src.config import *
 
 # 定义颜色阈值
 color_thresholds = {
