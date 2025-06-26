@@ -71,5 +71,5 @@ def detect_aruco_and_check_block(frame):
         return False, None, None
         
     except Exception as e:
-        print(f"ArUco检测错误: {e}")
-        return False, None, None 
+        print(f"[detect_aruco_and_check_block]ArUco检测错误: {e}")
+        raise e
