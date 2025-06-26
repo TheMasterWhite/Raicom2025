@@ -1,0 +1,6 @@
+.idea
+.venv
+.cursorrules
+.cursorindexingignore
+.specstory
+__pycache__
