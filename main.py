@@ -1,3 +1,4 @@
+import os
 import time
 import sys
 import cv2
@@ -5,9 +6,22 @@ import numpy as np
 from unitree_sdk2py.core.channel import ChannelFactoryInitialize
 from unitree_sdk2py.go2.sport.sport_client import SportClient
 from unitree_sdk2py.go2.video.video_client import VideoClient
-from line_patrol.aruco_detector import detect_aruco_and_check_block
-from line_patrol.image_process import compute_line_steering, initialize_camera, get_frame_from_camera
-from config import *
+from src.line_patrol.aruco_detector import detect_aruco_and_check_block
+from src.line_patrol.image_process import compute_line_steering, initialize_camera, get_frame_from_camera
+from dotenv import load_dotenv
+
+# 加载配置文件变量
+load_dotenv(".env")
+NETWORK_INTERFACE = os.environ.get("NETWORK_INTERFACE")
+FORWARD_SPEED = os.environ.get("FORWARD_SPEED")
+SLOW_SPEED = os.environ.get("SLOW_SPEED")
+YAW_RANGE = os.environ.get("YAW_RANGE")
+KP = os.environ.get("KP")
+KD = os.environ.get("KD")
+KI = os.environ.get("KI")
+LATERAL_K = os.environ.get("LATERAL_K")
+ARUCO_STOP_TIME = os.environ.get("ARUCO_STOP_TIME")
+DISPLAY_WINDOW = os.environ.get("DISPLAY_WINDOW")
 
 
 class MainExecutor:
