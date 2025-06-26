@@ -26,9 +26,9 @@ roi_h3 = roi[2][0] - roi[1][0]
 roi_h_list = [roi_h1, roi_h2, roi_h3]
 
 size = (640, 480)
-RS_WIDTH = os.environ.get("RS_WIDTH")
-RS_HEIGHT = os.environ.get("RS_HEIGHT")
-RS_FPS = os.environ.get("RS_FPS")
+RS_WIDTH = int(os.environ.get("RS_WIDTH"))
+RS_HEIGHT = int(os.environ.get("RS_HEIGHT"))
+RS_FPS = int(os.environ.get("RS_FPS"))
 
 
 # 线性映射函数
