@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 
 # 加载配置文件变量
 load_dotenv(".env")
-NETWORK_INTERFACE = os.environ.get("NETWORK_INTERFACE")
+NETWORK_INTERFACE = str(os.environ.get("NETWORK_INTERFACE"))
 FORWARD_SPEED = float(os.environ.get("FORWARD_SPEED"))
 SLOW_SPEED = float(os.environ.get("SLOW_SPEED"))
 YAW_RANGE = list(os.environ.get("YAW_RANGE"))

@@ -151,23 +151,23 @@ def compute_line_steering(frame, yaw_range = [-8, 8]):
 
 
 def initialize_camera():
-    """初始化RealSense D435i相机"""
-    print("正在初始化RealSense D435i相机...")
-
-    # 创建RealSense管道
-    pipeline = rs.pipeline()
-    config = rs.config()
-
-    # 启用彩色流
-    config.enable_stream(rs.stream.color, RS_WIDTH, RS_HEIGHT, rs.format.bgr8, RS_FPS)
-
-    # 尝试启动相机
     try:
+        """初始化RealSense D435i相机"""
+        print("正在初始化RealSense D435i相机...")
+
+        # 创建RealSense管道
+        pipeline = rs.pipeline()
+        config = rs.config()
+
+        # 启用彩色流
+        config.enable_stream(rs.stream.color, RS_WIDTH, RS_HEIGHT, rs.format.bgr8, RS_FPS)
+
+        # 尝试启动相机
         pipeline.start(config)
         print("RealSense相机初始化成功")
         return pipeline
     except Exception as e:
-        print(f"RealSense相机初始化失败: {e}")
+        print(f"[initialize_camera]RealSense相机初始化失败: {e}")
         raise e
 
 
@@ -187,5 +187,5 @@ def get_frame_from_camera(pipeline):
         return color_image
 
     except Exception as e:
-        print(f"获取RealSense图像失败: {e}")
-        return None
+        print(f"[get_frame_from_camera]获取RealSense图像失败: {e}")
+        raise e
