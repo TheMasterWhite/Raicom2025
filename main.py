@@ -11,7 +11,6 @@ from src.line_patrol.image_process import compute_line_steering, initialize_came
 from dotenv import load_dotenv
 
 # 加载配置文件变量
-load_dotenv(".env")
 NETWORK_INTERFACE = os.environ.get("NETWORK_INTERFACE")
 FORWARD_SPEED = os.environ.get("FORWARD_SPEED")
 SLOW_SPEED = os.environ.get("SLOW_SPEED")
