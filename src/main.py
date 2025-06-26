@@ -65,8 +65,8 @@ class MainExecutor:
         print("启动Go2巡线程序...")
 
         # 检查命令行参数
-        if len(sys.argv) > 1:
-            NETWORK_INTERFACE = sys.argv[1]
+        # if len(sys.argv) > 1:
+        #     NETWORK_INTERFACE = sys.argv[1]
         print(f"使用网络接口: {NETWORK_INTERFACE}")
 
         # 初始化RealSense相机
