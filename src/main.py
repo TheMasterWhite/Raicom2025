@@ -6,8 +6,8 @@ import pyrealsense2 as rs
 from unitree_sdk2py.core.channel import ChannelFactoryInitialize
 from unitree_sdk2py.go2.sport.sport_client import SportClient
 from unitree_sdk2py.go2.video.video_client import VideoClient
-from src.line_patrol.image_process import compute_line_steering
-from src.line_patrol.aruco_detector import detect_aruco_and_check_block
+from line_patrol.image_process import compute_line_steering
+from line_patrol.aruco_detector import detect_aruco_and_check_block
 from config import *
 
 
@@ -193,4 +193,5 @@ class MainExecutor:
 
 
 if __name__ == "__main__":
-    MainExecutor.run()
+    executor = MainExecutor()
+    executor.run()
