@@ -153,7 +153,7 @@ class MainExecutor:
 
     # 运行主程序
     def run(self):
-        wait_time = 10  # 启动程序之后等待时间
+        wait_time = 1  # 启动程序之后等待时间
         print(f"多模态巡检主程序已启动，等待{wait_time}秒后启动")
         time.sleep(wait_time)
         try:
