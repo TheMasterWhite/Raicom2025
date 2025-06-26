@@ -162,6 +162,7 @@ class MainExecutor:
     def place1(self):
         try:
             print("正在执行第一次放置任务")
+            self.STATUS = "Pick"
         except Exception as e:
             print(f"[place1]程序异常退出: {e}")
             raise e
@@ -171,6 +172,7 @@ class MainExecutor:
     def place2(self):
         try:
             print("正在执行第二次放置任务")
+            self.STATUS = "LineFollow"
         except Exception as e:
             print(f"[place2]程序异常退出: {e}")
             raise e
@@ -180,6 +182,7 @@ class MainExecutor:
     def pick(self):
         try:
             print("正在执行夹取任务")
+            self.STATUS = "LineFollow"
         except Exception as e:
             print(f"[pick]程序异常退出: {e}")
             raise e
@@ -189,6 +192,7 @@ class MainExecutor:
     def up_stairs(self):
         try:
             print("正在执行上台阶任务")
+            self.STATUS = "LineFollow"
         except Exception as e:
             print(f"[up_stairs]程序异常退出: {e}")
             raise e
