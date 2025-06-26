@@ -39,7 +39,6 @@ class MainExecutor:
 
         # 初始化RealSense相机
         self.rs_pipeline = initialize_camera()
-        print(self.rs_pipeline)
         if self.rs_pipeline is None:
             raise Exception("无法初始化RealSense相机，程序退出")
 
