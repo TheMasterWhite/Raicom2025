@@ -27,7 +27,7 @@ DISPLAY_WINDOW = bool(os.environ.get("DISPLAY_WINDOW"))
 
 class MainExecutor:
     # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs
-    STATUS = "Avoidance"
+    STATUS = "LineFollow"
     FLAG = False  # 标记是否已完成避障，如果完成未避障找不到线就进入避障状态
 
 
