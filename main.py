@@ -59,9 +59,10 @@ class MainExecutor:
     # 巡线任务主流程
     def line_follow(self):
         try:
-            count = 1000  # 超过n次未检测到线就进入避障状态
+            # 超过n次未检测到线就进入避障状态
+            switch_count = int(os.environ.get("AVOIDANCE_SWITCH_COUNT"))
             while True:
-                time.sleep(0.5)  # 控制循环频率
+                time.sleep(1)  # 控制循环频率
                 # PID控制器变量
                 prev_error = 0
                 integral = 0
@@ -136,13 +137,15 @@ class MainExecutor:
 
                 else:  # 如果未检测到线
                     print("未检测到线")
-                    count -= 1
-                    if self.FLAG is False and count <= 0:
-                        self.STATUS = "Avoidance"
-                        return
-                    self.sport_client.StopMove()
-                    self.STATUS = "STOP"
-                    return
+                    switch_count -= 1
+                    if switch_count <= 0:
+                        if self.FLAG is False:
+                            self.STATUS = "Avoidance"
+                            return
+                        else:
+                            self.STATUS = "STOP"
+                            return
+
 
         except Exception as e:
             print(f"[line_follow]程序异常退出: {e}")
@@ -153,6 +156,24 @@ class MainExecutor:
     def avoidance(self):
         try:
             print("正在执行避障任务")
+            vx = 0
+            vy = 0.5
+            vyaw = 0
+            self.sport_client.Move(vx, vy, vyaw)
+            time.sleep(1)
+            vx = 0.5
+            vy = 0
+            self.sport_client.Move(vx, vy, vyaw)
+            time.sleep(1)
+            vx = 0
+            vyaw = -4
+            self.sport_client.Move(vx, vy, vyaw)
+            time.sleep(1)
+            vx = 0.5
+            vyaw = 0
+            self.sport_client.Move(vx, vy, vyaw)
+            time.sleep(1)
+            self.STATUS = "STOP"
         except Exception as e:
             print(f"[avoidance]程序异常退出: {e}")
             raise e
@@ -208,6 +229,7 @@ class MainExecutor:
                 # 0.5秒检测一次任务状态
                 time.sleep(0.5)
                 if self.STATUS == "STOP":
+                    print("停止状态")
                     self.sport_client.StopMove()
                 elif self.STATUS == "LineFollow":
                     print("执行巡线任务")
