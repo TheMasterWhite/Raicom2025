@@ -3,7 +3,7 @@ import time
 
 
 # 移动控制接口，x、y方向线速度、航向角速度、控制客户端与运动时间
-def move(XSpeed: float, YSpeed: float, YawSpeed: float, Client: SportClient, Second: int = 1):
-    for i in range(Second + 1):
+def move(XSpeed: float, YSpeed: float, YawSpeed: float, Client: SportClient, Second = 1):
+    for i in range(Second):
         Client.Move(XSpeed, YSpeed, YawSpeed)
         time.sleep(1)
