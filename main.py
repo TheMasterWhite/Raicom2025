@@ -171,7 +171,7 @@ class MainExecutor:
             vx = 0
             vy = -0.4
             vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client)
+            movement_control.move(vx, vy, vyaw, self.sport_client, 1)
 
             vx = 0.4
             vy = 0
