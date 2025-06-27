@@ -129,7 +129,7 @@ class MainExecutor:
                     lateral_move = LATERAL_K * error
 
                     # 使用高层Move接口控制机器人运动
-                    # self.sport_client.Move(forward_speed, lateral_move, pid_output)
+                    self.sport_client.Move(forward_speed, lateral_move, pid_output)
                     print(f"控制: 前进={forward_speed:.3f}, 横向={lateral_move:.3f}, 偏航={pid_output:.3f}")
 
                     # 保存当前误差用于下一次迭代
