@@ -9,6 +9,7 @@ from unitree_sdk2py.go2.sport.sport_client import SportClient
 from unitree_sdk2py.go2.video.video_client import VideoClient
 from src.line_patrol.aruco_detector import detect_aruco_and_check_block
 from src.line_patrol.image_process import compute_line_steering, initialize_camera, get_frame_from_camera
+from src.utils import movement_control
 from dotenv import load_dotenv
 
 # 加载配置文件变量
@@ -56,13 +57,21 @@ class MainExecutor:
             cv2.namedWindow("Go2 Line Following", cv2.WINDOW_NORMAL)
 
 
+    def display_frame(self):
+        frame = get_frame_from_camera(self.rs_pipeline)
+        if frame is None:
+            print("图像采集错误，跳过...")
+            return
+        cv2.imshow("Carema", frame)
+
+
     # 巡线任务主流程
     def line_follow(self):
         try:
             # 超过n次未检测到线就进入避障状态
             switch_count = int(os.environ.get("AVOIDANCE_SWITCH_COUNT"))
             while True:
-                time.sleep(1)  # 控制循环频率
+                time.sleep(0.5)  # 控制循环频率
                 # PID控制器变量
                 prev_error = 0
                 integral = 0
@@ -126,11 +135,14 @@ class MainExecutor:
                         forward_speed = SLOW_SPEED
 
                     # 计算横向补偿
-                    lateral_move = LATERAL_K * error
+                    lateral_speed = LATERAL_K * error
 
-                    # 使用高层Move接口控制机器人运动
-                    self.sport_client.Move(forward_speed, lateral_move, pid_output)
-                    print(f"控制: 前进={forward_speed:.3f}, 横向={lateral_move:.3f}, 偏航={pid_output:.3f}")
+                    # 控制运动
+                    movement_control.move(XSpeed = forward_speed,
+                                          YSpeed = lateral_speed,
+                                          YawSpeed = pid_output,
+                                          Client = self.sport_client)
+                    print(f"控制: 前进={forward_speed:.3f}, 横向={lateral_speed:.3f}, 偏航={pid_output:.3f}")
 
                     # 保存当前误差用于下一次迭代
                     prev_error = error
@@ -157,23 +169,22 @@ class MainExecutor:
         try:
             print("正在执行避障任务")
             vx = 0
-            vy = 0.6
+            vy = -0.4
             vyaw = 0
-            self.sport_client.Move(vx, vy, vyaw)
-            time.sleep(1)
-            vx = 0.5
+            movement_control.move(vx, vy, vyaw, self.sport_client)
+
+            vx = 0.4
             vy = 0
-            self.sport_client.Move(vx, vy, vyaw)
-            time.sleep(1)
+            movement_control.move(vx, vy, vyaw, self.sport_client, 3)
+
             vx = 0
             vyaw = 1
-            self.sport_client.Move(vx, vy, vyaw)
-            time.sleep(1)
+            movement_control.move(vx, vy, vyaw, self.sport_client, 2)
+
             vx = 0.5
             vyaw = 0
-            self.sport_client.Move(vx, vy, vyaw)
-            time.sleep(1)
-            self.STATUS = "STOP"
+            movement_control.move(vx, vy, vyaw, self.sport_client, 3)
+            self.STATUS = "LineFollow"
         except Exception as e:
             print(f"[avoidance]程序异常退出: {e}")
             raise e
