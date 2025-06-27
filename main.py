@@ -171,17 +171,30 @@ class MainExecutor:
             vx = 0
             vy = -0.4
             vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 1)
-
-            vx = 0.4
-            vy = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 3)
-
-            vx = 0
-            vyaw = 1
             movement_control.move(vx, vy, vyaw, self.sport_client, 2)
 
             vx = 0.5
+            vy = 0
+            vyaw = 0
+            movement_control.move(vx, vy, vyaw, self.sport_client, 4)
+
+            vx = 0
+            vy = 0
+            vyaw = 1
+            movement_control.move(vx, vy, vyaw, self.sport_client, 1)
+
+            vx = 0.3
+            vy = 0
+            vyaw = 0
+            movement_control.move(vx, vy, vyaw, self.sport_client, 3)
+
+            vx = 0
+            vy = 0
+            vyaw = 1
+            movement_control.move(vx, vy, vyaw, self.sport_client, 4)
+
+            vx = 0.5
+            vy = 0
             vyaw = 0
             movement_control.move(vx, vy, vyaw, self.sport_client, 3)
             self.STATUS = "LineFollow"

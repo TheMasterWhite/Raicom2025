@@ -7,6 +7,12 @@ def move(XSpeed: float, YSpeed: float, YawSpeed: float, Client: SportClient, Sec
     if Second == -1:
         Client.Move(XSpeed, YSpeed, YawSpeed)
     else:
+        # 时间为整数
         for i in range(Second):
             Client.Move(XSpeed, YSpeed, YawSpeed)
             time.sleep(1)
+        if Second % 1 != 0:
+            move_time = Second % 1
+            Client.Move(XSpeed, YSpeed, YawSpeed)
+            time.sleep(move_time)
+    Client.Stop()
