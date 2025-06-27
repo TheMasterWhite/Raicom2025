@@ -236,6 +236,7 @@ class MainExecutor:
                     self.line_follow()
                 elif self.STATUS == "Avoidance":
                     print("执行避障任务")
+                    self.avoidance()
                 elif self.STATUS == "Place1":
                     print("执行第一次放置物资任务")
                     self.place1()
