@@ -157,7 +157,7 @@ class MainExecutor:
         try:
             print("正在执行避障任务")
             vx = 0
-            vy = 0.5
+            vy = 0.6
             vyaw = 0
             self.sport_client.Move(vx, vy, vyaw)
             time.sleep(1)
@@ -166,7 +166,7 @@ class MainExecutor:
             self.sport_client.Move(vx, vy, vyaw)
             time.sleep(1)
             vx = 0
-            vyaw = -4
+            vyaw = 1
             self.sport_client.Move(vx, vy, vyaw)
             time.sleep(1)
             vx = 0.5
