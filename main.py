@@ -168,35 +168,42 @@ class MainExecutor:
     def avoidance(self):
         try:
             print("正在执行避障任务")
+            # 向右平移
             vx = 0
             vy = -0.4
             vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 2)
-
+            movement_control.move(vx, vy, vyaw, self.sport_client, 1.2)
+            # 向前进入弯道
             vx = 0.5
             vy = 0
             vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 4)
-
+            movement_control.move(vx, vy, vyaw, self.sport_client, 3.8)
+            # 第一次转向
             vx = 0
             vy = 0
             vyaw = 1
             movement_control.move(vx, vy, vyaw, self.sport_client, 1)
-
-            vx = 0.3
+            # 直行
+            vx = 0.2
             vy = 0
             vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 3)
-
+            movement_control.move(vx, vy, vyaw, self.sport_client, 0.5)
+            # 第二次转向
             vx = 0
             vy = 0
             vyaw = 1
-            movement_control.move(vx, vy, vyaw, self.sport_client, 4)
-
+            movement_control.move(vx, vy, vyaw, self.sport_client, 1)
+            # 直行
             vx = 0.5
             vy = 0
             vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 3)
+            movement_control.move(vx, vy, vyaw, self.sport_client, 2)
+            # 向左平移，对齐黑线
+            vx = 0
+            vy = 0.3
+            vyaw = 0
+            movement_control.move(vx, vy, vyaw, self.sport_client, 0.3)
+            self.FLAG = True
             self.STATUS = "LineFollow"
         except Exception as e:
             print(f"[avoidance]程序异常退出: {e}")
@@ -208,6 +215,7 @@ class MainExecutor:
         try:
             print("正在执行第一次放置任务")
             self.STATUS = "Pick"
+            self.sport_client.Stretch()
         except Exception as e:
             print(f"[place1]程序异常退出: {e}")
             raise e
