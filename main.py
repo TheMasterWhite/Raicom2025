@@ -7,8 +7,9 @@ import numpy as np
 from unitree_sdk2py.core.channel import ChannelFactoryInitialize
 from unitree_sdk2py.go2.sport.sport_client import SportClient
 from unitree_sdk2py.go2.video.video_client import VideoClient
-from src.line_patrol.aruco_detector import detect_aruco_and_check_block
+from src.line_patrol.aruco_detector import detect_aruco
 from src.line_patrol.image_process import compute_line_steering, initialize_camera, get_frame_from_camera
+from src.line_patrol.calculate_volocity import get_volocity
 from src.utils import movement_control
 from dotenv import load_dotenv
 
@@ -18,9 +19,7 @@ NETWORK_INTERFACE = str(os.environ.get("NETWORK_INTERFACE"))
 FORWARD_SPEED = float(os.environ.get("FORWARD_SPEED"))
 SLOW_SPEED = float(os.environ.get("SLOW_SPEED"))
 YAW_RANGE = ast.literal_eval(os.environ.get("YAW_RANGE"))
-KP = float(os.environ.get("KP"))
-KD = float(os.environ.get("KD"))
-KI = float(os.environ.get("KI"))
+
 LATERAL_K = float(os.environ.get("LATERAL_K"))
 ARUCO_STOP_TIME = int(os.environ.get("ARUCO_STOP_TIME"))
 DISPLAY_WINDOW = bool(os.environ.get("DISPLAY_WINDOW"))
@@ -74,7 +73,6 @@ class MainExecutor:
                 time.sleep(0.5)  # 控制循环频率
                 # PID控制器变量
                 prev_error = 0
-                integral = 0
                 # 从RealSense相机获取图像
                 frame = get_frame_from_camera(self.rs_pipeline)
                 if frame is None:
@@ -83,7 +81,7 @@ class MainExecutor:
                     continue
 
                 # 检测ArUco标记
-                is_found, marker_id, marker_pos = detect_aruco_and_check_block(frame)
+                is_found, marker_id, marker_pos = detect_aruco(frame)
                 if is_found:
                     print(f"检测到ArUco标记 {marker_id}，位置: {marker_pos}，停止运动...")
                     self.sport_client.StopMove()
@@ -96,8 +94,6 @@ class MainExecutor:
                     if marker_id == 2:
                         self.STATUS = "UpStairs"
                         return
-                    # 在此处执行任务（例如拾取、放下等）
-                    time.sleep(ARUCO_STOP_TIME)
 
                 # 检测线并计算转向
                 processed_frame, line_center_x, yaw_output = compute_line_steering(frame, YAW_RANGE)
@@ -105,38 +101,12 @@ class MainExecutor:
                 # 显示处理后的图像
                 if DISPLAY_WINDOW and processed_frame is not None:
                     cv2.imshow("Go2 Line Following", processed_frame)
-                    key = cv2.waitKey(1) & 0xFF
-                    if key == 27 or key == ord('q'):  # ESC或q键退出
-                        break
 
                 # 根据线位置计算控制输出
                 if line_center_x != -1:  # 如果检测到线
-                    # 计算偏差
-                    center_x = frame.shape[1] / 2
-                    error = line_center_x - center_x
-
-                    # PID控制
-                    proportional = KP * error
-                    integral += KI * error
-                    derivative = KD * (error - prev_error)
-
-                    # 限制积分项，防止积分饱和
-                    integral = max(-0.5, min(integral, 0.5))
-
-                    # 计算PID输出
-                    pid_output = -(proportional + integral + derivative)  # 负号使机器人转向线
-
-                    # 限制输出范围
-                    pid_output = max(-0.5, min(pid_output, 0.5))
-
-                    # 根据偏差调整前进速度
-                    forward_speed = FORWARD_SPEED
-                    if abs(error) > frame.shape[1] / 6:
-                        forward_speed = SLOW_SPEED
-
-                    # 计算横向补偿
-                    lateral_speed = LATERAL_K * error
-
+                    forward_speed, lateral_speed, pid_output, error = get_volocity(processed_frame,
+                                                                                   line_center_x,
+                                                                                   prev_error)
                     # 控制运动
                     movement_control.move(XSpeed = forward_speed,
                                           YSpeed = lateral_speed,
@@ -167,6 +137,10 @@ class MainExecutor:
     # 避障任务主流程
     def avoidance(self):
         try:
+            flag = False  # 用于控制是否需要退出避障任务
+            while True:
+                if flag == False:
+                    break
             print("正在执行避障任务")
             # 向右平移
             vx = 0
