@@ -60,8 +60,8 @@ def draw_line(Frame, Centers, CenterX):
     for center_x, center_y in Centers:
         cv2.circle(drawed_frame, (int(center_x), int(center_y)), 5, (0, 0, 255), -1)
 
-    if line_center_x != -1:
-        cv2.circle(drawed_frame, (line_center_x, int(img_h / 2)), 10, (0, 255, 255), -1)
+    if CenterX != -1:
+        cv2.circle(drawed_frame, (CenterX, int(img_h / 2)), 10, (0, 255, 255), -1)
 
     return drawed_frame
 
@@ -129,28 +129,33 @@ def detect_line(frame):
 
 
 def compute_center(frame, yaw_range = [-8, 8]):
-    """
-    检测黑线并计算转向偏移量
-    返回：线中心位置、偏航输出值（角度）
-    """
-    img_h, img_w = frame.shape[:2]
-    center_x = img_w / 2  # 图像中心
+    try:
+        """
+            检测黑线并计算转向偏移量
+            返回：线中心位置、偏航输出值（角度）
+            """
+        img_h, img_w = frame.shape[:2]
+        center_x = img_w / 2  # 图像中心
 
-    # 检测黑线
-    centers, line_center_x = detect_line(frame)
+        # 检测黑线
+        centers, line_center_x = detect_line(frame)
 
-    # 计算偏航输出
-    if line_center_x == -1:  # 如果没有检测到线
-        yaw_output = 0
-    elif abs(line_center_x - center_x) < 10:  # 如果线在中心附近，不需要转向
-        yaw_output = 0
-    elif abs(line_center_x - center_x) < img_w / 6:  # 根据偏离程度计算转向角度
-        yaw_output = math.copysign(1, line_center_x - center_x) + val_map(line_center_x - center_x, -img_w / 6,
-                                                                          img_w / 6, yaw_range[0] + 1, yaw_range[1] - 1)
-    else:  # 如果线偏离较大，使用最大转向角度
-        yaw_output = math.copysign(yaw_range[1], line_center_x - center_x)
+        # 计算偏航输出
+        if line_center_x == -1:  # 如果没有检测到线
+            yaw_output = 0
+        elif abs(line_center_x - center_x) < 10:  # 如果线在中心附近，不需要转向
+            yaw_output = 0
+        elif abs(line_center_x - center_x) < img_w / 6:  # 根据偏离程度计算转向角度
+            yaw_output = math.copysign(1, line_center_x - center_x) + val_map(line_center_x - center_x, -img_w / 6,
+                                                                              img_w / 6, yaw_range[0] + 1,
+                                                                              yaw_range[1] - 1)
+        else:  # 如果线偏离较大，使用最大转向角度
+            yaw_output = math.copysign(yaw_range[1], line_center_x - center_x)
 
-    return centers, line_center_x, yaw_output
+        return centers, line_center_x, yaw_output
+    except Exception as e:
+        print(f"[compute_center]计算偏航输出失败: {e}")
+        raise e
 
 
 def initialize_camera():

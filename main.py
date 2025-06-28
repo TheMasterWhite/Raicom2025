@@ -22,28 +22,6 @@ ARUCO_STOP_TIME = int(os.environ.get("ARUCO_STOP_TIME"))
 DISPLAY_WINDOW = bool(os.environ.get("DISPLAY_WINDOW"))
 
 
-# 用于在独立线程中实时显示视频流
-class CameraDisplayer(Thread):
-
-    def __init__(self):
-        super().__init__()
-        self.running = True
-
-
-    def run(self):
-        while self.running:
-            frame = get_frame_from_camera(self.rs_pipeline)
-
-            if frame is not None:
-                cv2.imshow("实时画面", frame)
-                cv2.waitKey(1)
-                time.sleep(0.05)
-
-
-    def stop(self):
-        self.running = False
-
-
 class MainExecutor:
     # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs
     STATUS = "LineFollow"
@@ -74,19 +52,6 @@ class MainExecutor:
 
         if DISPLAY_WINDOW:
             cv2.namedWindow("Camera", cv2.WINDOW_NORMAL)
-
-        # 启动视频显示线程
-        self.display_thread = CameraDisplayer(self)
-        self.display_thread.start()
-
-
-    def display_frame(self):
-        frame = get_frame_from_camera(self.rs_pipeline)
-        if frame is None:
-            print("图像采集错误，跳过...")
-            return
-        cv2.imshow("Camera", frame)
-        cv2.waitKey(1)
 
 
     # 巡线任务主流程
@@ -126,7 +91,8 @@ class MainExecutor:
                 # 显示处理后的图像
                 if DISPLAY_WINDOW and processed_frame is not None:
                     cv2.imshow("Camera", processed_frame)
-                    cv2.waitKey(1)
+                    if cv2.waitKey(1) == ord('q'):  # 等待 1ms，并检测是否按下 'q' 键退出
+                        break
 
                 # 根据线位置计算控制输出
                 if line_center_x != -1:  # 如果检测到线
@@ -232,15 +198,16 @@ class MainExecutor:
                     continue
 
                 # 检测线并计算转向
-                processed_frame, line_center_x, yaw_output = compute_center(frame, YAW_RANGE)
-
+                centers, line_center_x, yaw_output = compute_center(self.CUR_FRAME, YAW_RANGE)
+                processed_frame = draw_line(self.CUR_FRAME, centers, line_center_x)
                 # 显示处理后的图像
                 if DISPLAY_WINDOW and processed_frame is not None:
-                    cv2.imshow("Go2 Line Following", processed_frame)
+                    cv2.imshow("Camera", processed_frame)
+                    cv2.waitKey(1)
 
                 # 根据线位置计算控制输出
                 if line_center_x != -1:  # 如果检测到线
-                    forward_speed, lateral_speed, pid_output, error = get_volocity(processed_frame,
+                    forward_speed, lateral_speed, pid_output, error = get_volocity(self.CUR_FRAME,
                                                                                    line_center_x,
                                                                                    prev_error)
                     # 控制运动
@@ -249,6 +216,7 @@ class MainExecutor:
                                           YawSpeed = pid_output,
                                           Client = self.sport_client)
                     print(f"控制: 前进={forward_speed:.3f}, 横向={lateral_speed:.3f}, 偏航={pid_output:.3f}")
+
                     # 保存当前误差用于下一次迭代
                     prev_error = error
 
@@ -352,7 +320,7 @@ class MainExecutor:
         time.sleep(wait_time)
         try:
             # 向前跳
-            # self.sport_client.FrontJump()
+            self.sport_client.FrontJump()
             while True:
                 # 0.5秒检测一次任务状态
                 time.sleep(0.5)
