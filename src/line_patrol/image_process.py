@@ -52,102 +52,110 @@ def getAreaMaxContour(contours):
     return area_max_contour, contour_area_max  # 返回最大的轮廓
 
 
+# 在帧上绘制中心点
+def draw_line(Frame, Centers, CenterX):
+    drawed_frame = Frame.copy()
+    img_h, _ = Frame.shape[:2]
+
+    for center_x, center_y in Centers:
+        cv2.circle(drawed_frame, (int(center_x), int(center_y)), 5, (0, 0, 255), -1)
+
+    if CenterX != -1:
+        cv2.circle(drawed_frame, (CenterX, int(img_h / 2)), 10, (0, 255, 255), -1)
+
+    return drawed_frame
+
+
 def detect_line(frame):
     """
     使用改进的巡线算法检测黑线，返回线的中心位置
     如果没有检测到线，则返回-1
     """
-    frame_copy = frame.copy()
     img_h, img_w = frame.shape[:2]
-
-    # 调整图像大小
-    frame_resize = cv2.resize(frame_copy, size, interpolation = cv2.INTER_NEAREST)
-    frame_gb = cv2.GaussianBlur(frame_resize, (3, 3), 3)
-
+    center_ = []
     centroid_x_sum = 0
     weight_sum = 0
-    center_ = []
-    n = 0
     line_center_x = -1
 
-    # 将图像分割成上中下三个部分
+    # 调整图像大小
+    frame_resize = cv2.resize(frame, size, interpolation = cv2.INTER_NEAREST)
+    frame_gb = cv2.GaussianBlur(frame_resize, (3, 3), 3)
+
+    n = 0
     for r in roi:
         roi_h = roi_h_list[n]
         n += 1
         blobs = frame_gb[r[0]:r[1], r[2]:r[3]]
-        frame_lab = cv2.cvtColor(blobs, cv2.COLOR_BGR2LAB)  # 将图像转换到LAB空间
+        frame_lab = cv2.cvtColor(blobs, cv2.COLOR_BGR2LAB)
 
-        # 检测黑色线
+        # 使用颜色阈值提取黑色区域
         min_val = tuple(color_thresholds['black']['min'])
         max_val = tuple(color_thresholds['black']['max'])
-        frame_mask = cv2.inRange(frame_lab, min_val, max_val)  # 对原图像和掩模进行位运算
-        eroded = cv2.erode(frame_mask, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)))  # 腐蚀
-        dilated = cv2.dilate(eroded, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)))  # 膨胀
+        frame_mask = cv2.inRange(frame_lab, min_val, max_val)
+        eroded = cv2.erode(frame_mask, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)))
+        dilated = cv2.dilate(eroded, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)))
 
-        # 忽略图像两侧区域，专注于中间
+        # 忽略两侧区域
         dilated[:, 0:160] = 0
         dilated[:, 480:640] = 0
 
         # 查找轮廓
-        cnts = cv2.findContours(dilated, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_TC89_L1)[-2]  # 找出所有轮廓
-        cnt_large, area = getAreaMaxContour(cnts)  # 找到最大面积的轮廓
+        cnts = cv2.findContours(dilated, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_TC89_L1)[-2]
+        cnt_large, area = getAreaMaxContour(cnts)
 
-        if cnt_large is not None:  # 如果轮廓不为空
-            rect = cv2.minAreaRect(cnt_large)  # 最小外接矩形
-            box = np.int0(cv2.boxPoints(rect))  # 最小外接矩形的四个顶点
+        if cnt_large is not None:
+            rect = cv2.minAreaRect(cnt_large)
+            box = np.int0(cv2.boxPoints(rect))
 
-            # 调整顶点坐标到原图尺寸
+            # 调整坐标到原始尺寸
             for i in range(4):
                 box[i, 1] = box[i, 1] + (n - 1) * roi_h + roi[0][0]
                 box[i, 1] = int(val_map(box[i, 1], 0, size[1], 0, img_h))
             for i in range(4):
                 box[i, 0] = int(val_map(box[i, 0], 0, size[0], 0, img_w))
 
-            # 画出轮廓和中心点
-            cv2.drawContours(frame_copy, [box], -1, (0, 0, 255, 255), 2)  # 画出四个点组成的矩形
-
-            # 获取矩形的对角点
             pt1_x, pt1_y = box[0, 0], box[0, 1]
             pt3_x, pt3_y = box[2, 0], box[2, 1]
-            center_x, center_y = (pt1_x + pt3_x) / 2, (pt1_y + pt3_y) / 2  # 中心点      
-            cv2.circle(frame_copy, (int(center_x), int(center_y)), 5, (0, 0, 255), -1)  # 画出中心点
-
+            center_x, center_y = (pt1_x + pt3_x) / 2, (pt1_y + pt3_y) / 2
             center_.append([center_x, center_y])
-            # 按权重不同对上中下三个中心点进行求和
+
             centroid_x_sum += center_x * r[4]
             weight_sum += r[4]
 
     if weight_sum != 0:
-        # 求最终得到的中心点
         line_center_x = int(centroid_x_sum / weight_sum)
-        cv2.circle(frame_copy, (line_center_x, int(img_h / 2)), 10, (0, 255, 255), -1)  # 画出总中心点
 
-    return frame_copy, line_center_x
+    return center_, line_center_x
 
 
-def compute_line_steering(frame, yaw_range = [-8, 8]):
-    """
-    检测黑线并计算转向偏移量
-    返回：处理后的图像、线中心位置、偏航输出值（角度）
-    """
-    img_h, img_w = frame.shape[:2]
-    center_x = img_w / 2  # 图像中心
+def compute_center(frame, yaw_range = [-8, 8]):
+    try:
+        """
+            检测黑线并计算转向偏移量
+            返回：线中心位置、偏航输出值（角度）
+            """
+        img_h, img_w = frame.shape[:2]
+        center_x = img_w / 2  # 图像中心
 
-    # 检测黑线
-    frame_processed, line_center_x = detect_line(frame)
+        # 检测黑线
+        centers, line_center_x = detect_line(frame)
 
-    # 计算偏航输出
-    if line_center_x == -1:  # 如果没有检测到线
-        yaw_output = 0
-    elif abs(line_center_x - center_x) < 10:  # 如果线在中心附近，不需要转向
-        yaw_output = 0
-    elif abs(line_center_x - center_x) < img_w / 6:  # 根据偏离程度计算转向角度
-        yaw_output = math.copysign(1, line_center_x - center_x) + val_map(line_center_x - center_x, -img_w / 6,
-                                                                          img_w / 6, yaw_range[0] + 1, yaw_range[1] - 1)
-    else:  # 如果线偏离较大，使用最大转向角度
-        yaw_output = math.copysign(yaw_range[1], line_center_x - center_x)
+        # 计算偏航输出
+        if line_center_x == -1:  # 如果没有检测到线
+            yaw_output = 0
+        elif abs(line_center_x - center_x) < 10:  # 如果线在中心附近，不需要转向
+            yaw_output = 0
+        elif abs(line_center_x - center_x) < img_w / 6:  # 根据偏离程度计算转向角度
+            yaw_output = math.copysign(1, line_center_x - center_x) + val_map(line_center_x - center_x, -img_w / 6,
+                                                                              img_w / 6, yaw_range[0] + 1,
+                                                                              yaw_range[1] - 1)
+        else:  # 如果线偏离较大，使用最大转向角度
+            yaw_output = math.copysign(yaw_range[1], line_center_x - center_x)
 
-    return frame_processed, line_center_x, yaw_output
+        return centers, line_center_x, yaw_output
+    except Exception as e:
+        print(f"[compute_center]计算偏航输出失败: {e}")
+        raise e
 
 
 def initialize_camera():
@@ -172,8 +180,8 @@ def initialize_camera():
 
 
 def get_frame_from_camera(pipeline):
-    """从RealSense相机获取一帧图像"""
     try:
+        """从RealSense相机获取一帧图像"""
         # 等待一帧数据
         frames = pipeline.wait_for_frames()
 
