@@ -25,7 +25,7 @@ DISPLAY_WINDOW = bool(os.environ.get("DISPLAY_WINDOW"))
 class MainExecutor:
     # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs
     STATUS = "LineFollow"
-    AVOIDANCE_FLAG = False  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
+    AVOIDANCE_FLAG = True  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
 
 
@@ -37,8 +37,6 @@ class MainExecutor:
             NETWORK_INTERFACE = sys.argv[1]
         print(f"使用网络接口: {NETWORK_INTERFACE}")
 
-        # 初始化RealSense相机
-
         # 初始化DDS通信
         ChannelFactoryInitialize(0, NETWORK_INTERFACE)
 
@@ -47,6 +45,7 @@ class MainExecutor:
         self.sport_client.SetTimeout(10.0)
         self.sport_client.Init()
 
+        # 初始化RealSense相机
         self.rs_pipeline = initialize_camera()
         if self.rs_pipeline is None:
             raise Exception("无法初始化RealSense相机，程序退出")
