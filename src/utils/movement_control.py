@@ -22,3 +22,24 @@ def move(XSpeed: float, YSpeed: float, YawSpeed: float, Client: SportClient, Sec
             Client.Move(XSpeed, YSpeed, YawSpeed)
             time.sleep(Second)
         Client.StopMove()
+
+
+# 旋转180度
+def turn_round(Client: SportClient):
+    for i in range(4):
+        Client.Move(0, 0, 1)
+        time.sleep(1)
+
+
+# 左转90度
+def turn_left(Client: SportClient):
+    for i in range(2):
+        Client.Move(0, 0, 1)
+        time.sleep(1)
+
+
+# 右转90度
+def turn_right(Client: SportClient):
+    for i in range(2):
+        Client.Move(0, 0, -1)
+        time.sleep(1)

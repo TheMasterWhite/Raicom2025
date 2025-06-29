@@ -84,8 +84,7 @@ class MainExecutor:
                         else:
                             # 转180度
                             print("PICKFLAG is True")
-                            vyaw = 0.6
-                            movement_control.move(0, 0, vyaw, self.sport_client, 1.5)
+                            movement_control.turn_round(self.sport_client)
                     if marker_id == 1:
                         self.STATUS = "Place2"
                         return
@@ -283,7 +282,7 @@ class MainExecutor:
                     print("未检测到线")
 
             # 放置阶段执行动作
-            self.sport_client.Stretch()
+            time.sleep(2)
             self.STATUS = "LineFollow"
 
         except Exception as e:
@@ -318,8 +317,6 @@ class MainExecutor:
         time.sleep(wait_time)
         try:
             # 向前跳
-            self.sport_client.FrontJump()
-            # self.video_player.start()
             while True:
                 # 0.5秒检测一次任务状态
                 time.sleep(0.5)
