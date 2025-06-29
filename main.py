@@ -25,8 +25,8 @@ DISPLAY_WINDOW = bool(os.environ.get("DISPLAY_WINDOW"))
 class MainExecutor:
     # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs
     STATUS = "LineFollow"
-    FLAG = False  # 标记是否已完成避障，如果完成未避障找不到线就进入避障状态
-    CUR_FRAME = None  # 保存当前帧画面
+    AVOIDANCE_FLAG = False  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
+    PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
 
 
     # 初始化
@@ -38,9 +38,6 @@ class MainExecutor:
         print(f"使用网络接口: {NETWORK_INTERFACE}")
 
         # 初始化RealSense相机
-        self.rs_pipeline = initialize_camera()
-        if self.rs_pipeline is None:
-            raise Exception("无法初始化RealSense相机，程序退出")
 
         # 初始化DDS通信
         ChannelFactoryInitialize(0, NETWORK_INTERFACE)
@@ -50,6 +47,9 @@ class MainExecutor:
         self.sport_client.SetTimeout(10.0)
         self.sport_client.Init()
 
+        self.rs_pipeline = initialize_camera()
+        if self.rs_pipeline is None:
+            raise Exception("无法初始化RealSense相机，程序退出")
         if DISPLAY_WINDOW:
             cv2.namedWindow("Camera", cv2.WINDOW_NORMAL)
 
@@ -64,20 +64,29 @@ class MainExecutor:
                 # PID控制器变量
                 prev_error = 0
                 # 从RealSense相机获取图像
-                self.CUR_FRAME = get_frame_from_camera(self.rs_pipeline)
-                if self.CUR_FRAME is None:
+                frame = get_frame_from_camera(self.rs_pipeline)
+                if frame is None:
                     print("图像采集错误，跳过...")
                     time.sleep(0.1)
                     continue
 
                 # 检测ArUco标记
-                is_found, marker_id, marker_pos = detect_aruco(self.CUR_FRAME)
+                is_found, marker_id, marker_pos = detect_aruco(frame)
                 if is_found:
                     print(f"检测到ArUco标记 {marker_id}，位置: {marker_pos}，停止运动...")
                     self.sport_client.StopMove()
                     if marker_id == 0:
-                        self.STATUS = "Place1"
-                        return
+                        # 第一次检测到零号Aruco码
+                        if self.PICK_FLAG is False:
+                            print("PICKFLAG is False")
+                            self.STATUS = "Place1"
+                            return
+                        # 第二次检测到零号Aruco码，转180度继续巡线
+                        else:
+                            # 转180度
+                            print("PICKFLAG is True")
+                            vyaw = 0.6
+                            movement_control.move(0, 0, vyaw, self.sport_client, 1.5)
                     if marker_id == 1:
                         self.STATUS = "Place2"
                         return
@@ -86,8 +95,8 @@ class MainExecutor:
                         return
 
                 # 检测线并计算转向
-                centers, line_center_x, yaw_output = compute_center(self.CUR_FRAME, YAW_RANGE)
-                processed_frame = draw_line(self.CUR_FRAME, centers, line_center_x)
+                centers, line_center_x, yaw_output = compute_center(frame, YAW_RANGE)
+                processed_frame = draw_line(frame, centers, line_center_x)
                 # 显示处理后的图像
                 if DISPLAY_WINDOW and processed_frame is not None:
                     cv2.imshow("Camera", processed_frame)
@@ -96,7 +105,7 @@ class MainExecutor:
 
                 # 根据线位置计算控制输出
                 if line_center_x != -1:  # 如果检测到线
-                    forward_speed, lateral_speed, pid_output, error = get_volocity(self.CUR_FRAME,
+                    forward_speed, lateral_speed, pid_output, error = get_volocity(frame,
                                                                                    line_center_x,
                                                                                    prev_error)
                     # 控制运动
@@ -114,13 +123,12 @@ class MainExecutor:
                     print("未检测到线")
                     switch_count -= 1
                     if switch_count <= 0:
-                        if self.FLAG is False:
+                        if self.AVOIDANCE_FLAG is False:
                             self.STATUS = "Avoidance"
                             return
                         else:
                             self.STATUS = "STOP"
                             return
-
         except Exception as e:
             print(f"[line_follow]程序异常退出: {e}")
             raise e
@@ -129,10 +137,6 @@ class MainExecutor:
     # 避障任务主流程
     def avoidance(self):
         try:
-            flag = False  # 用于控制是否需要退出避障任务
-            while True:
-                if flag == False:
-                    break
             print("正在执行避障任务")
             # 向右平移
             vx = 0
@@ -143,7 +147,7 @@ class MainExecutor:
             vx = 0.5
             vy = 0
             vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 3.8)
+            movement_control.move(vx, vy, vyaw, self.sport_client, 3.2)
             # 第一次左转
             vx = 0
             vy = 0
@@ -169,7 +173,7 @@ class MainExecutor:
             vy = 0.3
             vyaw = 0
             movement_control.move(vx, vy, vyaw, self.sport_client, 0.5)
-            self.FLAG = True
+            self.AVOIDANCE_FLAG = True
             self.STATUS = "LineFollow"
         except Exception as e:
             print(f"[avoidance]程序异常退出: {e}")
@@ -181,7 +185,7 @@ class MainExecutor:
         try:
             print("正在执行第一次放置任务")
             self.sport_client.Stretch()
-            time.sleep(3)
+            time.sleep(1)
             forward_time = 10  # 前进时间，时间颗粒度为0.5s
             # 前进巡线阶段
             while True:
@@ -198,8 +202,8 @@ class MainExecutor:
                     continue
 
                 # 检测线并计算转向
-                centers, line_center_x, yaw_output = compute_center(self.CUR_FRAME, YAW_RANGE)
-                processed_frame = draw_line(self.CUR_FRAME, centers, line_center_x)
+                centers, line_center_x, yaw_output = compute_center(frame, YAW_RANGE)
+                processed_frame = draw_line(frame, centers, line_center_x)
                 # 显示处理后的图像
                 if DISPLAY_WINDOW and processed_frame is not None:
                     cv2.imshow("Camera", processed_frame)
@@ -207,7 +211,7 @@ class MainExecutor:
 
                 # 根据线位置计算控制输出
                 if line_center_x != -1:  # 如果检测到线
-                    forward_speed, lateral_speed, pid_output, error = get_volocity(self.CUR_FRAME,
+                    forward_speed, lateral_speed, pid_output, error = get_volocity(frame,
                                                                                    line_center_x,
                                                                                    prev_error)
                     # 控制运动
@@ -223,15 +227,17 @@ class MainExecutor:
                 else:  # 如果未检测到线
                     print("未检测到线")
 
-            # 放置阶段执行动作
+            # 执行放置动作
             self.sport_client.Stretch()
-            time.sleep(3)
-            self.STATUS = "Pick"
-
+            time.sleep(1)
 
         except Exception as e:
             print(f"[place1]程序异常退出: {e}")
             raise e
+
+        finally:
+            self.STATUS = "Pick"
+            self.PICK_FLAG = True
 
 
     # 第二次放置任务主流程
@@ -258,7 +264,7 @@ class MainExecutor:
 
                 # 显示处理后的图像
                 if DISPLAY_WINDOW and processed_frame is not None:
-                    cv2.imshow("Go2 Line Following", processed_frame)
+                    cv2.imshow("Camare", processed_frame)
 
                 # 根据线位置计算控制输出
                 if line_center_x != -1:  # 如果检测到线
@@ -279,7 +285,6 @@ class MainExecutor:
 
             # 放置阶段执行动作
             self.sport_client.Stretch()
-            time.sleep(3)
             self.STATUS = "LineFollow"
 
         except Exception as e:
@@ -291,12 +296,6 @@ class MainExecutor:
     def pick(self):
         try:
             print("正在执行夹取任务")
-            # 右转
-            vyaw = -1
-            movement_control.move(0, 0, vyaw, self.sport_client, 1)
-            # 直行
-            vx = 0.8
-            movement_control.move(vx, 0, 0, self.sport_client, 2)
             self.STATUS = "LineFollow"
         except Exception as e:
             print(f"[pick]程序异常退出: {e}")
@@ -321,6 +320,7 @@ class MainExecutor:
         try:
             # 向前跳
             self.sport_client.FrontJump()
+            # self.video_player.start()
             while True:
                 # 0.5秒检测一次任务状态
                 time.sleep(0.5)
