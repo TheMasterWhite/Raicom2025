@@ -205,7 +205,7 @@ def check_stair(Image):
     if len(Image.shape) == 3 and Image.shape[2] == 3:
         gray = np.dot(Image[..., :3], [0.299, 0.587, 0.114])
     else:
-        raise ValueError("Unsupported image format. Expected a 3-channel RGB image.")
+        raise ValueError("不支持的图片格式，需要3通道RGB图像.")
 
     # 获取图像高度，取上半部分
     height, width = gray.shape
@@ -222,3 +222,41 @@ def check_stair(Image):
         return True
     else:
         return False
+
+
+# 检测图像中是否有大面积蓝色或黑色区域
+def detect_color_region(image):
+    # 将输入图像转换为HSV颜色空间
+    hsv = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
+    # 定义黑色覆盖阈值
+    black_threshold = 0.6
+
+    # 定义蓝色范围
+    lower_blue = np.array([90, 100, 110])
+    upper_blue = np.array([120, 150, 150])
+    height, width = image.shape[:2]
+    # 计算图像中心点
+    center_x, center_y = width // 2, height // 2
+    # 定义5x5像素的小框的左上角和右下角坐标
+    top_left = (center_x - 2, center_y - 2)
+    bottom_right = (center_x + 3, center_y + 3)
+    hsv_image = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+    # 提取框内的区域
+    roi_hsv = hsv_image[top_left[1]:bottom_right[1], top_left[0]:bottom_right[0]]
+    avg_hsv = np.mean(roi_hsv, axis = (0, 1)).astype(int)
+    hue, saturation, value = avg_hsv
+
+    if (lower_blue <= avg_hsv).all() and (avg_hsv <= upper_blue).all():
+        return "BULE"
+
+    # 定义黑色范围
+    lower_black = np.array([0, 0, 0])
+    upper_black = np.array([180, 255, 80])
+    black_mask = cv2.inRange(hsv, lower_black, upper_black)
+    black_ratio = np.sum(black_mask > 0) / black_mask.size
+
+    # 如果黑色比例超过阈值，返回2
+    if black_ratio > black_threshold:
+        return "BLACK"
+
+    return "NONE"

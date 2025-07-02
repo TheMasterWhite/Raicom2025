@@ -23,8 +23,8 @@ DISPLAY_WINDOW = bool(os.environ.get("DISPLAY_WINDOW"))
 
 
 class MainExecutor:
-    # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs
-    STATUS = "STOP"
+    # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs、测试Test
+    STATUS = "Test"
     AVOIDANCE_FLAG = True  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2]  # 当检测不到线时向左或向右旋转一个角度
@@ -95,9 +95,15 @@ class MainExecutor:
                         return
 
                 # 检测是否已经到楼梯前面
-                is_stair = image_process.check_stair(frame)
-                if is_stair is True:
+                color_region = image_process.detect_color_region(frame)
+                if color_region == "BLACK":
                     self.STATUS = "UpStairs"
+                    return
+                # 在终点前面
+                elif color_region == "BLUE":
+                    movement_control.move(0, 0.5, 0, self.sport_client, 2)
+                    movement_control.move(0.5, 0, 0, self.sport_client, 2)
+                    movement_control.move(0, -0.5, 0, self.sport_client, 2)
                     return
 
                 # 检测线并计算转向
@@ -275,7 +281,8 @@ class MainExecutor:
 
                 # 显示处理后的图像
                 if DISPLAY_WINDOW and processed_frame is not None:
-                    cv2.imshow("Camare", processed_frame)
+                    cv2.imshow("Camera", processed_frame)
+                    cv2.waitKey(1)
 
                 # 根据线位置计算控制输出
                 if line_center_x != -1:  # 如果检测到线
@@ -316,13 +323,18 @@ class MainExecutor:
     # 上台阶任务主流程
     def up_stairs(self):
         try:
-            while True:
-                print("正在执行上台阶任务")
+            print("正在执行上台阶任务")
+            xVol = 0.5
+            movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 2.5)
+            movement_control.turn_left(self.sport_client)
+            movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 2)
+            self.STATUS = "LineFollow"
         except Exception as e:
             print(f"[up_stairs]程序异常退出: {e}")
             raise e
 
 
+    # 停止状态
     def stop(self):
         while True:
             time.sleep(0.05)
@@ -331,6 +343,45 @@ class MainExecutor:
                 cv2.imshow("Camera", frame)
                 cv2.waitKey(1)
 
+
+    # 测试程序状态
+    def test(self):
+        while True:
+            time.sleep(0.05)
+            frame = image_process.get_frame_from_camera(self.rs_pipeline)
+            # 显示处理后的图像
+            # if DISPLAY_WINDOW and frame is not None:
+            #     cv2.imshow("Camera", frame)
+            #     cv2.waitKey(1)
+
+            color = image_process.detect_color_region(frame)
+            if color != "NONE":
+                print(color)
+
+            # 获取图像尺寸
+            image_bgr = frame
+            height, width = image_bgr.shape[:2]
+            # 计算图像中心点
+            center_x, center_y = width // 2, height // 2
+            # 定义5x5像素的小框的左上角和右下角坐标
+            top_left = (center_x - 2, center_y - 2)
+            bottom_right = (center_x + 3, center_y + 3)  # OpenCV切片是左闭右开 [start:end)
+            # 在原图上绘制矩形框
+            image_with_rect = image_bgr.copy()
+            cv2.rectangle(image_with_rect, top_left, bottom_right, color = (0, 255, 0), thickness = 1)
+            # 转换为HSV颜色空间
+            hsv_image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
+            # 提取框内的区域
+            roi_hsv = hsv_image[top_left[1]:bottom_right[1], top_left[0]:bottom_right[0]]
+
+            # 计算平均HSV值
+            avg_hsv = np.mean(roi_hsv, axis = (0, 1)).astype(int)
+            hue, saturation, value = avg_hsv
+
+            # 显示带框的图像
+            cv2.imshow('Camera', image_with_rect)
+            print(f"框内区域的平均HSV值: Hue={hue}, Saturation={saturation}, Value={value}")
+            cv2.waitKey(1)
 
     # 运行主程序
     def run(self):
@@ -364,6 +415,8 @@ class MainExecutor:
                 elif self.STATUS == "UpStairs":
                     print("执行上台阶任务")
                     self.up_stairs()
+                elif self.STATUS == "Test":
+                    self.test()
                 else:
                     print(f"当前任务状态: {self.STATUS}")
 
