@@ -101,9 +101,11 @@ class MainExecutor:
                     return
                 # 在终点前面
                 elif color_region == "BLUE":
+                    print("检测到终点")
                     movement_control.move(0, 0.5, 0, self.sport_client, 2)
                     movement_control.move(0.5, 0, 0, self.sport_client, 2)
                     movement_control.move(0, -0.5, 0, self.sport_client, 2)
+                    self.STATUS = "STOP"
                     return
 
                 # 检测线并计算转向
@@ -325,7 +327,7 @@ class MainExecutor:
         try:
             print("正在执行上台阶任务")
             xVol = 0.5
-            movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 2.5)
+            movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 2)
             movement_control.turn_left(self.sport_client)
             movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 2)
             self.STATUS = "LineFollow"
@@ -382,6 +384,7 @@ class MainExecutor:
             cv2.imshow('Camera', image_with_rect)
             print(f"框内区域的平均HSV值: Hue={hue}, Saturation={saturation}, Value={value}")
             cv2.waitKey(1)
+
 
     # 运行主程序
     def run(self):
