@@ -29,6 +29,7 @@ size = (640, 480)
 RS_WIDTH = int(os.environ.get("RS_WIDTH"))
 RS_HEIGHT = int(os.environ.get("RS_HEIGHT"))
 RS_FPS = int(os.environ.get("RS_FPS"))
+BLACK_THRESHOLD = int(os.environ.get("BLACK_THRESHOLD"))
 
 
 # 线性映射函数
@@ -197,3 +198,27 @@ def get_frame_from_camera(pipeline):
     except Exception as e:
         print(f"[get_frame_from_camera]获取RealSense图像失败: {e}")
         raise e
+
+
+# 检查是否在楼梯前面
+def check_stair(Image):
+    if len(Image.shape) == 3 and Image.shape[2] == 3:
+        gray = np.dot(Image[..., :3], [0.299, 0.587, 0.114])
+    else:
+        raise ValueError("Unsupported image format. Expected a 3-channel RGB image.")
+
+    # 获取图像高度，取上半部分
+    height, width = gray.shape
+    upper_half = gray[:height // 2, :]
+
+    # 统计黑色像素数量（小于等于阈值）
+    total_pixels = upper_half.size
+    black_pixels = np.sum(upper_half <= BLACK_THRESHOLD)
+
+    # 计算比例
+    black_ratio = black_pixels / total_pixels
+
+    if black_ratio > 0.8:
+        return True
+    else:
+        return False

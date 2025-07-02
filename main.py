@@ -9,7 +9,7 @@ from unitree_sdk2py.core.channel import ChannelFactoryInitialize
 from unitree_sdk2py.go2.sport.sport_client import SportClient
 from unitree_sdk2py.go2.video.video_client import VideoClient
 from src.line_patrol.aruco_detector import detect_aruco
-from src.line_patrol.image_process import compute_center, initialize_camera, get_frame_from_camera, draw_line
+from src.line_patrol import image_process
 from src.line_patrol.calculate_volocity import get_volocity
 from src.utils import movement_control
 from dotenv import load_dotenv
@@ -24,9 +24,10 @@ DISPLAY_WINDOW = bool(os.environ.get("DISPLAY_WINDOW"))
 
 class MainExecutor:
     # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs
-    STATUS = "LineFollow"
+    STATUS = "STOP"
     AVOIDANCE_FLAG = True  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
+    LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2]  # 当检测不到线时向左或向右旋转一个角度
 
 
     # 初始化
@@ -46,7 +47,7 @@ class MainExecutor:
         self.sport_client.Init()
 
         # 初始化RealSense相机
-        self.rs_pipeline = initialize_camera()
+        self.rs_pipeline = image_process.initialize_camera()
         if self.rs_pipeline is None:
             raise Exception("无法初始化RealSense相机，程序退出")
         if DISPLAY_WINDOW:
@@ -58,12 +59,13 @@ class MainExecutor:
         try:
             # 超过n次未检测到线就进入避障状态
             switch_count = int(os.environ.get("AVOIDANCE_SWITCH_COUNT"))
+            correct_time = 0  # 修正次数
             while True:
                 time.sleep(0.5)  # 控制循环频率
                 # PID控制器变量
                 prev_error = 0
                 # 从RealSense相机获取图像
-                frame = get_frame_from_camera(self.rs_pipeline)
+                frame = image_process.get_frame_from_camera(self.rs_pipeline)
                 if frame is None:
                     print("图像采集错误，跳过...")
                     time.sleep(0.1)
@@ -80,11 +82,11 @@ class MainExecutor:
                             print("PICKFLAG is False")
                             self.STATUS = "Place1"
                             return
-                        # 第二次检测到零号Aruco码，转180度继续巡线
+                        # 第二次检测到零号Aruco码，向右转180度继续巡线
                         else:
                             # 转180度
                             print("PICKFLAG is True")
-                            movement_control.turn_round(self.sport_client)
+                            movement_control.turn_round_right(self.sport_client)
                     if marker_id == 1:
                         self.STATUS = "Place2"
                         return
@@ -92,9 +94,15 @@ class MainExecutor:
                         self.STATUS = "UpStairs"
                         return
 
+                # 检测是否已经到楼梯前面
+                is_stair = image_process.check_stair(frame)
+                if is_stair is True:
+                    self.STATUS = "UpStairs"
+                    return
+
                 # 检测线并计算转向
-                centers, line_center_x, yaw_output = compute_center(frame, YAW_RANGE)
-                processed_frame = draw_line(frame, centers, line_center_x)
+                centers, line_center_x, yaw_output = image_process.compute_center(frame, YAW_RANGE)
+                processed_frame = image_process.draw_line(frame, centers, line_center_x)
                 # 显示处理后的图像
                 if DISPLAY_WINDOW and processed_frame is not None:
                     cv2.imshow("Camera", processed_frame)
@@ -119,14 +127,19 @@ class MainExecutor:
                 else:
                     # 如果未检测到线
                     print("未检测到线")
-                    switch_count -= 1
-                    if switch_count <= 0:
-                        if self.AVOIDANCE_FLAG is False:
-                            self.STATUS = "Avoidance"
-                            return
-                        else:
+                    if self.AVOIDANCE_FLAG is False:
+                        self.STATUS = "Avoidance"
+                        return
+                    else:
+                        # 向左和向右修正方向
+                        if correct_time >= len(self.LINE_CORRECT_TIME):
                             self.STATUS = "STOP"
                             return
+                        # 方向修正完毕之后还没找到线就退出
+                        else:
+                            movement_control.turn(self.sport_client, self.LINE_CORRECT_TIME[correct_time])
+                            correct_time += 1
+
         except Exception as e:
             print(f"[line_follow]程序异常退出: {e}")
             raise e
@@ -193,15 +206,15 @@ class MainExecutor:
                 time.sleep(0.5)  # 控制循环频率
                 prev_error = 0
                 # 从RealSense相机获取图像
-                frame = get_frame_from_camera(self.rs_pipeline)
+                frame = image_process.get_frame_from_camera(self.rs_pipeline)
                 if frame is None:
                     print("图像采集错误，跳过...")
                     time.sleep(0.1)
                     continue
 
                 # 检测线并计算转向
-                centers, line_center_x, yaw_output = compute_center(frame, YAW_RANGE)
-                processed_frame = draw_line(frame, centers, line_center_x)
+                centers, line_center_x, yaw_output = image_process.compute_center(frame, YAW_RANGE)
+                processed_frame = image_process.draw_line(frame, centers, line_center_x)
                 # 显示处理后的图像
                 if DISPLAY_WINDOW and processed_frame is not None:
                     cv2.imshow("Camera", processed_frame)
@@ -251,14 +264,14 @@ class MainExecutor:
                 time.sleep(0.5)  # 控制循环频率
                 prev_error = 0
                 # 从RealSense相机获取图像
-                frame = get_frame_from_camera(self.rs_pipeline)
+                frame = image_process.get_frame_from_camera(self.rs_pipeline)
                 if frame is None:
                     print("图像采集错误，跳过...")
                     time.sleep(0.1)
                     continue
 
                 # 检测线并计算转向
-                processed_frame, line_center_x, yaw_output = compute_center(frame, YAW_RANGE)
+                processed_frame, line_center_x, yaw_output = image_process.compute_center(frame, YAW_RANGE)
 
                 # 显示处理后的图像
                 if DISPLAY_WINDOW and processed_frame is not None:
@@ -303,11 +316,20 @@ class MainExecutor:
     # 上台阶任务主流程
     def up_stairs(self):
         try:
-            print("正在执行上台阶任务")
-            self.STATUS = "LineFollow"
+            while True:
+                print("正在执行上台阶任务")
         except Exception as e:
             print(f"[up_stairs]程序异常退出: {e}")
             raise e
+
+
+    def stop(self):
+        while True:
+            time.sleep(0.05)
+            frame = image_process.get_frame_from_camera(self.rs_pipeline)
+            if DISPLAY_WINDOW and frame is not None:
+                cv2.imshow("Camera", frame)
+                cv2.waitKey(1)
 
 
     # 运行主程序
@@ -323,6 +345,7 @@ class MainExecutor:
                 if self.STATUS == "STOP":
                     print("停止状态")
                     self.sport_client.StopMove()
+                    self.stop()
                 elif self.STATUS == "LineFollow":
                     print("执行巡线任务")
                     self.line_follow()

@@ -25,7 +25,8 @@ def get_volocity(Frame, CenterX, PrevError):
     # 计算PID输出
     pid_output = -(proportional + integral + derivative)  # 负号使机器人转向线
     # 限制输出范围
-    pid_output = max(-0.5, min(pid_output, 0.5))
+    # pid_output = max(-0.5, min(pid_output, 0.5))
+    pid_output = max(-1, min(pid_output, 1))
     # 根据偏差调整前进速度
     forward_speed = FORWARD_SPEED
     if abs(error) > Frame.shape[1] / 6:
