@@ -8,11 +8,12 @@ def move(XSpeed: float, YSpeed: float, YawSpeed: float, Client: SportClient, Sec
     if Second == -1:
         Client.Move(XSpeed, YSpeed, YawSpeed)
     else:
-        # 时间为整数
+        # 时间大于1秒
         if Second >= 1:
             for i in range(int(Second)):
                 Client.Move(XSpeed, YSpeed, YawSpeed)
                 time.sleep(1)
+            # 移动小数时间
             if Second % 1 != 0:
                 move_time = Second % 1
                 Client.Move(XSpeed, YSpeed, YawSpeed)
@@ -77,5 +78,19 @@ def turn_left(Client: SportClient):
 # 右转90度
 def turn_right(Client: SportClient):
     for i in range(2):
+        Client.Move(0, 0, -1)
+        time.sleep(1)
+
+
+# 向左转45度
+def rotate_45_left(Client: SportClient):
+    for i in range(1):
+        Client.Move(0, 0, 1)
+        time.sleep(1)
+
+
+# 向右转45度
+def rotate_45_right(Client: SportClient):
+    for i in range(1):
         Client.Move(0, 0, -1)
         time.sleep(1)

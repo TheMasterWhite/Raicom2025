@@ -224,38 +224,57 @@ def check_stair(Image):
         return False
 
 
-# 检测图像中是否有大面积蓝色或黑色区域
-def detect_color_region(image):
-    # 将输入图像转换为HSV颜色空间
-    hsv = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
-    # 定义黑色覆盖阈值
-    black_threshold = 0.6
-
-    # 定义蓝色范围
-    lower_blue = np.array([90, 100, 110])
+# 辅助函数，用于检查特定框内是否包含蓝色
+def check_blue(Image, XStart, XEnd, YStart, YEnd):
+    # print(XStart, XEnd, YStart, YEnd)
+    lower_blue = np.array([90, 70, 100])
     upper_blue = np.array([120, 150, 150])
-    height, width = image.shape[:2]
-    # 计算图像中心点
-    center_x, center_y = width // 2, height // 2
-    # 定义5x5像素的小框的左上角和右下角坐标
-    top_left = (center_x - 2, center_y - 2)
-    bottom_right = (center_x + 3, center_y + 3)
-    hsv_image = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
-    # 提取框内的区域
-    roi_hsv = hsv_image[top_left[1]:bottom_right[1], top_left[0]:bottom_right[0]]
+    roi_hsv = Image[YStart:YEnd, XStart:XEnd]
+    if roi_hsv == []:
+        print("NULL HSV!!!")
     avg_hsv = np.mean(roi_hsv, axis = (0, 1)).astype(int)
-    hue, saturation, value = avg_hsv
+    # print(avg_hsv)
+    return (lower_blue <= avg_hsv).all() and (avg_hsv <= upper_blue).all()
 
-    if (lower_blue <= avg_hsv).all() and (avg_hsv <= upper_blue).all():
-        return "BULE"
+
+# 检测图像中是否有大面积蓝色或黑色区域
+def detect_color_region(Image):
+    # 转换为HSV颜色空间
+    hsv = cv2.cvtColor(Image, cv2.COLOR_BGR2HSV)
+
+    # 计算每个框的坐标
+    box_size = 20
+    height, width = Image.shape[:2]
+    half_width = width // 2
+
+    centers = [
+        (width // 4, height // 2),  # 左侧
+        (width // 2, height // 2),  # 中间
+        (3 * width // 4, height // 2),  # 右侧
+    ]
+
+    # 检查左中右三个框
+    i = 1
+    for (cx, cy) in centers:
+        x1 = cx - box_size // 2
+        y1 = cy - box_size // 2
+        x2 = cx + box_size // 2 + 1  # OpenCV切片左闭右开
+        y2 = cy + box_size // 2 + 1
+        # print("坐标：", end = "")
+        # print(x1, x2, y1, y2, end = "  ")
+        # print(f"ID{i}:   ", end = "")
+        i += 1
+        if check_blue(hsv, x1, x2, y1, y2):
+            return "BLUE"
 
     # 定义黑色范围
+    black_threshold = 0.6
     lower_black = np.array([0, 0, 0])
     upper_black = np.array([180, 255, 80])
     black_mask = cv2.inRange(hsv, lower_black, upper_black)
     black_ratio = np.sum(black_mask > 0) / black_mask.size
 
-    # 如果黑色比例超过阈值，返回2
+    # 如果黑色比例超过阈值，返回BLACK
     if black_ratio > black_threshold:
         return "BLACK"
 

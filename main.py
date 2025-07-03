@@ -103,8 +103,8 @@ class MainExecutor:
                 elif color_region == "BLUE":
                     print("检测到终点")
                     movement_control.move(0, 0.5, 0, self.sport_client, 2)
-                    movement_control.move(0.5, 0, 0, self.sport_client, 2)
-                    movement_control.move(0, -0.5, 0, self.sport_client, 2)
+                    movement_control.move(0.5, 0, 0, self.sport_client, 1.8)
+                    movement_control.move(0, -0.5, 0, self.sport_client, 2.5)
                     self.STATUS = "STOP"
                     return
 
@@ -327,9 +327,10 @@ class MainExecutor:
         try:
             print("正在执行上台阶任务")
             xVol = 0.5
-            movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 2)
+            movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 3)
             movement_control.turn_left(self.sport_client)
             movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 2)
+            movement_control.move(0, 0, 1, Client = self.sport_client, Second = 1.5)
             self.STATUS = "LineFollow"
         except Exception as e:
             print(f"[up_stairs]程序异常退出: {e}")
@@ -363,26 +364,24 @@ class MainExecutor:
             # 获取图像尺寸
             image_bgr = frame
             height, width = image_bgr.shape[:2]
-            # 计算图像中心点
-            center_x, center_y = width // 2, height // 2
-            # 定义5x5像素的小框的左上角和右下角坐标
-            top_left = (center_x - 2, center_y - 2)
-            bottom_right = (center_x + 3, center_y + 3)  # OpenCV切片是左闭右开 [start:end)
-            # 在原图上绘制矩形框
+            # 计算每个框的坐标
+            box_size = 20
+            half_width = width // 2
+
+            centers = [
+                (width // 4, height // 2),  # 左侧
+                (width // 2, height // 2),  # 中间
+                (3 * width // 4, height // 2),  # 右侧
+            ]
             image_with_rect = image_bgr.copy()
-            cv2.rectangle(image_with_rect, top_left, bottom_right, color = (0, 255, 0), thickness = 1)
-            # 转换为HSV颜色空间
-            hsv_image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
-            # 提取框内的区域
-            roi_hsv = hsv_image[top_left[1]:bottom_right[1], top_left[0]:bottom_right[0]]
-
-            # 计算平均HSV值
-            avg_hsv = np.mean(roi_hsv, axis = (0, 1)).astype(int)
-            hue, saturation, value = avg_hsv
-
+            for cx, cy in centers:
+                x1 = max(0, cx - box_size // 2)
+                y1 = max(0, cy - box_size // 2)
+                x2 = min(width, cx + box_size // 2)
+                y2 = min(height, cy + box_size // 2)
+                cv2.rectangle(image_with_rect, (x1, y1), (x2, y2), color = (0, 255, 0), thickness = 1)
             # 显示带框的图像
             cv2.imshow('Camera', image_with_rect)
-            print(f"框内区域的平均HSV值: Hue={hue}, Saturation={saturation}, Value={value}")
             cv2.waitKey(1)
 
 
