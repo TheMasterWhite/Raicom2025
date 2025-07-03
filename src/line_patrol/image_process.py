@@ -29,6 +29,7 @@ size = (640, 480)
 RS_WIDTH = int(os.environ.get("RS_WIDTH"))
 RS_HEIGHT = int(os.environ.get("RS_HEIGHT"))
 RS_FPS = int(os.environ.get("RS_FPS"))
+BLACK_THRESHOLD = int(os.environ.get("BLACK_THRESHOLD"))
 
 
 # 线性映射函数
@@ -133,7 +134,7 @@ def compute_center(frame, yaw_range = [-8, 8]):
         """
             检测黑线并计算转向偏移量
             返回：线中心位置、偏航输出值（角度）
-            """
+        """
         img_h, img_w = frame.shape[:2]
         center_x = img_w / 2  # 图像中心
 
@@ -197,3 +198,84 @@ def get_frame_from_camera(pipeline):
     except Exception as e:
         print(f"[get_frame_from_camera]获取RealSense图像失败: {e}")
         raise e
+
+
+# 检查是否在楼梯前面
+def check_stair(Image):
+    if len(Image.shape) == 3 and Image.shape[2] == 3:
+        gray = np.dot(Image[..., :3], [0.299, 0.587, 0.114])
+    else:
+        raise ValueError("不支持的图片格式，需要3通道RGB图像.")
+
+    # 获取图像高度，取上半部分
+    height, width = gray.shape
+    upper_half = gray[:height // 2, :]
+
+    # 统计黑色像素数量（小于等于阈值）
+    total_pixels = upper_half.size
+    black_pixels = np.sum(upper_half <= BLACK_THRESHOLD)
+
+    # 计算比例
+    black_ratio = black_pixels / total_pixels
+
+    if black_ratio > 0.8:
+        return True
+    else:
+        return False
+
+
+# 辅助函数，用于检查特定框内是否包含蓝色
+def check_blue(Image, XStart, XEnd, YStart, YEnd):
+    # print(XStart, XEnd, YStart, YEnd)
+    lower_blue = np.array([90, 70, 100])
+    upper_blue = np.array([120, 150, 150])
+    roi_hsv = Image[YStart:YEnd, XStart:XEnd]
+    if roi_hsv == []:
+        print("NULL HSV!!!")
+    avg_hsv = np.mean(roi_hsv, axis = (0, 1)).astype(int)
+    # print(avg_hsv)
+    return (lower_blue <= avg_hsv).all() and (avg_hsv <= upper_blue).all()
+
+
+# 检测图像中是否有大面积蓝色或黑色区域
+def detect_color_region(Image):
+    # 转换为HSV颜色空间
+    hsv = cv2.cvtColor(Image, cv2.COLOR_BGR2HSV)
+
+    # 计算每个框的坐标
+    box_size = 20
+    height, width = Image.shape[:2]
+    half_width = width // 2
+
+    centers = [
+        (width // 4, height // 2),  # 左侧
+        (width // 2, height // 2),  # 中间
+        (3 * width // 4, height // 2),  # 右侧
+    ]
+
+    # 检查左中右三个框
+    i = 1
+    for (cx, cy) in centers:
+        x1 = cx - box_size // 2
+        y1 = cy - box_size // 2
+        x2 = cx + box_size // 2 + 1  # OpenCV切片左闭右开
+        y2 = cy + box_size // 2 + 1
+        # print("坐标：", end = "")
+        # print(x1, x2, y1, y2, end = "  ")
+        # print(f"ID{i}:   ", end = "")
+        i += 1
+        if check_blue(hsv, x1, x2, y1, y2):
+            return "BLUE"
+
+    # 定义黑色范围
+    black_threshold = 0.6
+    lower_black = np.array([0, 0, 0])
+    upper_black = np.array([180, 255, 80])
+    black_mask = cv2.inRange(hsv, lower_black, upper_black)
+    black_ratio = np.sum(black_mask > 0) / black_mask.size
+
+    # 如果黑色比例超过阈值，返回BLACK
+    if black_ratio > black_threshold:
+        return "BLACK"
+
+    return "NONE"
