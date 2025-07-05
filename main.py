@@ -177,11 +177,17 @@ class MainExecutor:
     # 避障任务主流程
     def avoidance(self):
         try:
+
             print("正在执行避障任务")
-            # 巡线结束后前往避障初始位置
-            movement_control.move(1, 0.3, 0.1, self.sport_client, 3)
+            # 巡线结束后前往避障初始位置， client为持续时间
+            # movement_control.move(0.2, 0.2, 0.1, self.sport_client, 3)
+            self.sport_client.Move(1, 0.3, 0.1)
+            time.sleep(3)
+            self.sport_client.StopMove()
+            print("已到达初始位置")
+            self.sport_client.ClassicWalk(True)
             # 获取各方向的距离
-            sensor_data = process_sensor.collect_sensor_data(self.serial_port)
+            sensor_data = process_sensor.collect_sensor_data(self.SERIAL_PORT)
             front_distance = sensor_data['C']  # 正前方
             left_front_distance = sensor_data['B']  # 左侧偏前方
             right_front_distance = sensor_data['E']  # 右侧前方
@@ -218,11 +224,15 @@ class MainExecutor:
                     # A > B，左后方距离大于左前方距离
                     if a_b_diff > 0:
                         print("左后方距离大于左前方距离，小幅度右转")
-                        movement_control.move(0, 0, -0.2, self.sport_client, 0.3)
+                        self.sport_client.Move(0, 0, -0.2)
+                        time.sleep(0.3)
+                        self.sport_client.StopMove()
                     # A < B，左后方距离小于左前方距离
                     else:
                         print("左后方距离小于左前方距离，小幅度左转")
-                        movement_control.move(0, 0, 0.2, self.sport_client, 0.3)
+                        self.sport_client.Move(0, 0, 0.2)
+                        time.sleep(0.3)
+                        self.sport_client.StopMove()
                 else:
                     # 差值小于阈值，位置已调整好
                     print("位置已调整，检查与左侧墙壁的距离")
@@ -234,10 +244,14 @@ class MainExecutor:
                     # 根据左侧距离决定左右平移
                     if left_avg_distance > LEFT_WALL_MAX_DISTANCE:
                         print(f"左侧距离 {left_avg_distance}mm 大于阈值 {LEFT_WALL_MAX_DISTANCE}mm，向左平移")
-                        movement_control.move(0, 0.05, 0, self.sport_client, 0.3)
+                        self.sport_client.Move(0, 0.05, 0)
+                        time.sleep(0.3)
+                        self.sport_client.StopMove()
                     elif left_avg_distance < LEFT_WALL_MIN_DISTANCE:
                         print(f"左侧距离 {left_avg_distance}mm 小于阈值 {LEFT_WALL_MIN_DISTANCE}mm，向右平移")
-                        movement_control.move(0, -0.05, 0, self.sport_client, 0.3)
+                        self.sport_client.Move(0, -0.05, 0)
+                        time.sleep(0.3)
+                        self.sport_client.StopMove()
                     else:
                         self.NAVIGATION_PHASE = 2
                         print("位置合适，进入第二阶段")
@@ -269,8 +283,11 @@ class MainExecutor:
             for i in range(3):
                 movement_control.move(0, -0.3, 0, self.sport_client, 0.3)
 
+            self.sport_client.ClassicWalk(False)
+
             self.AVOIDANCE_FLAG = True
             self.STATUS = "LineFollow"
+
         except Exception as e:
             print(f"[avoidance]程序异常退出: {e}")
             raise e
