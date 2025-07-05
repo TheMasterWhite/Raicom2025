@@ -465,6 +465,7 @@ class MainExecutor:
         time.sleep(wait_time)
         try:
             # 向前跳
+            # self.sport_client.FrontJump()
             while True:
                 # 0.5秒检测一次任务状态
                 time.sleep(0.5)
