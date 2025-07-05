@@ -34,9 +34,10 @@ class MainExecutor:
     STATUS = "LineFollow"
     AVOIDANCE_FLAG = False  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
+    UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，放置在任务过程中就进入终点避障
     LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2]  # 当检测不到线时向左或向右旋转一个角度
     NAVIGATION_PHASE = 1  # 避障阶段，第一阶段调整入弯道姿态，第二阶段前进到合适位置，第三阶段左转避障
-    UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，放置在任务过程中就进入终点避障
+
     # 配置串口参数
     PORT_PATH = "/dev/ttyACM0"
     SERIAL_PORT = serial.Serial(
