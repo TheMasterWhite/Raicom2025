@@ -36,6 +36,7 @@ class MainExecutor:
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2]  # 当检测不到线时向左或向右旋转一个角度
     NAVIGATION_PHASE = 1  # 避障阶段，第一阶段调整入弯道姿态，第二阶段前进到合适位置，第三阶段左转避障
+    UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，放置在任务过程中就进入终点避障
     # 配置串口参数
     PORT_PATH = "/dev/ttyACM0"
     SERIAL_PORT = serial.Serial(
@@ -118,12 +119,14 @@ class MainExecutor:
                     return
                 # 在终点前面
                 elif color_region == "BLUE":
-                    print("检测到终点")
-                    movement_control.move(0, 0.5, 0, self.sport_client, 2)
-                    movement_control.move(0.5, 0, 0, self.sport_client, 1.8)
-                    movement_control.move(0, -0.5, 0, self.sport_client, 2.5)
-                    self.STATUS = "STOP"
-                    return
+                    # 只有检测到过了楼梯识别到蓝色才进入终点避障
+                    if self.UPSTAIRS_FLAG is True:
+                        print("检测到终点")
+                        movement_control.move(0, 0.5, 0, self.sport_client, 2)
+                        movement_control.move(0.5, 0, 0, self.sport_client, 1.8)
+                        movement_control.move(0, -0.5, 0, self.sport_client, 2.5)
+                        self.STATUS = "STOP"
+                        return
 
                 # 检测线并计算转向
                 centers, line_center_x, yaw_output = image_process.compute_center(frame, YAW_RANGE)
@@ -404,6 +407,7 @@ class MainExecutor:
             movement_control.turn_left(self.sport_client)
             movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 2)
             movement_control.move(0, 0, 1, Client = self.sport_client, Second = 1.5)
+            self.UPSTAIRS_FLAG = True
             self.STATUS = "LineFollow"
         except Exception as e:
             print(f"[up_stairs]程序异常退出: {e}")
