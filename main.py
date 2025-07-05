@@ -35,7 +35,7 @@ class MainExecutor:
     AVOIDANCE_FLAG = False  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，放置在任务过程中就进入终点避障
-    LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2]  # 当检测不到线时向左或向右旋转一个角度
+    LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, -0.2, 0.8, 0.2, 0.2, 0.2, 0.2, -0.8]  # 当检测不到线时向左或向右旋转一个角度
     NAVIGATION_PHASE = 1  # 避障阶段，第一阶段调整入弯道姿态，第二阶段前进到合适位置，第三阶段左转避障
 
     # 配置串口参数
@@ -160,11 +160,11 @@ class MainExecutor:
                         self.STATUS = "Avoidance"
                         return
                     else:
-                        # 向左和向右修正方向
+                        # 方向修正完毕之后还没找到线就退出
                         if correct_time >= len(self.LINE_CORRECT_TIME):
                             movement_control.move(-0.5, 0, 0, self.sport_client, 1)
                             return
-                        # 方向修正完毕之后还没找到线就退出
+                        # 向左和向右修正方向
                         else:
                             movement_control.turn(self.sport_client, self.LINE_CORRECT_TIME[correct_time])
                             correct_time += 1
