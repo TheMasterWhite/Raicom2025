@@ -177,7 +177,6 @@ class MainExecutor:
     # 避障任务主流程
     def avoidance(self):
         try:
-
             print("正在执行避障任务")
             # 巡线结束后前往避障初始位置， client为持续时间
             # movement_control.move(0.2, 0.2, 0.1, self.sport_client, 3)
