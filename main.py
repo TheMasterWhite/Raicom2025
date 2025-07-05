@@ -158,7 +158,7 @@ class MainExecutor:
                     else:
                         # 向左和向右修正方向
                         if correct_time >= len(self.LINE_CORRECT_TIME):
-                            self.STATUS = "STOP"
+                            movement_control.move(-0.5, 0, 0, self.sport_client, 1)
                             return
                         # 方向修正完毕之后还没找到线就退出
                         else:
