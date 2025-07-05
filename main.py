@@ -3,6 +3,7 @@ import time
 import sys
 import cv2
 import ast
+import serial
 import numpy as np
 from threading import Thread
 from unitree_sdk2py.core.channel import ChannelFactoryInitialize
@@ -12,6 +13,7 @@ from src.line_patrol.aruco_detector import detect_aruco
 from src.line_patrol import image_process
 from src.line_patrol.calculate_volocity import get_volocity
 from src.utils import movement_control
+from src.avoidance import process_sensor
 from dotenv import load_dotenv
 
 # 加载配置文件变量
@@ -20,6 +22,11 @@ NETWORK_INTERFACE = str(os.environ.get("NETWORK_INTERFACE"))
 YAW_RANGE = ast.literal_eval(os.environ.get("YAW_RANGE"))
 ARUCO_STOP_TIME = int(os.environ.get("ARUCO_STOP_TIME"))
 DISPLAY_WINDOW = bool(os.environ.get("DISPLAY_WINDOW"))
+PHASE1_ALIGNMENT_THRESHOLD = int(os.environ.get("PHASE1_ALIGNMENT_THRESHOLD"))
+PHASE2_DISTANCE_THRESHOLD = int(os.environ.get("PHASE2_DISTANCE_THRESHOLD"))
+MIN_SAFE_DISTANCE = int(os.environ.get("MIN_SAFE_DISTANCE"))
+LEFT_WALL_MAX_DISTANCE = int(os.environ.get("LEFT_WALL_MAX_DISTANCE"))
+LEFT_WALL_MIN_DISTANCE = int(os.environ.get("LEFT_WALL_MIN_DISTANCE"))
 
 
 class MainExecutor:
@@ -28,6 +35,17 @@ class MainExecutor:
     AVOIDANCE_FLAG = True  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2]  # 当检测不到线时向左或向右旋转一个角度
+    NAVIGATION_PHASE = 1  # 避障阶段，第一阶段调整入弯道姿态，第二阶段前进到合适位置，第三阶段左转避障
+    # 配置串口参数
+    PORT_PATH = "/dev/ttyACM0"
+    SERIAL_PORT = serial.Serial(
+        port = PORT_PATH,
+        baudrate = 115200,
+        bytesize = serial.EIGHTBITS,
+        parity = serial.PARITY_NONE,
+        stopbits = serial.STOPBITS_ONE,
+        timeout = 0.1
+    )
 
 
     # 初始化
@@ -40,7 +58,6 @@ class MainExecutor:
 
         # 初始化DDS通信
         ChannelFactoryInitialize(0, NETWORK_INTERFACE)
-
         # 初始化SportClient
         self.sport_client = SportClient()
         self.sport_client.SetTimeout(10.0)
@@ -157,41 +174,97 @@ class MainExecutor:
     def avoidance(self):
         try:
             print("正在执行避障任务")
-            # 向右平移
-            vx = 0
-            vy = -0.4
-            vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 1)
-            # 向前进入弯道
-            vx = 0.5
-            vy = 0
-            vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 3.2)
-            # 第一次左转
-            vx = 0
-            vy = 0
-            vyaw = 1
-            movement_control.move(vx, vy, vyaw, self.sport_client, 1)
-            # 直行
-            vx = 0.3
-            vy = 0
-            vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 0.5)
-            # 第二次左转
-            vx = 0
-            vy = 0
-            vyaw = 1
-            movement_control.move(vx, vy, vyaw, self.sport_client, 1)
-            # 直行
-            vx = 0.5
-            vy = 0
-            vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 2)
-            # 向左平移，对齐黑线
-            vx = 0
-            vy = 0.3
-            vyaw = 0
-            movement_control.move(vx, vy, vyaw, self.sport_client, 0.5)
+            # 巡线结束后前往避障初始位置
+            movement_control.move(1, 0.3, 0.1, self.sport_client, 3)
+            # 获取各方向的距离
+            sensor_data = process_sensor.collect_sensor_data(self.serial_port)
+            front_distance = sensor_data['C']  # 正前方
+            left_front_distance = sensor_data['B']  # 左侧偏前方
+            right_front_distance = sensor_data['E']  # 右侧前方
+            back_distance = sensor_data['D']  # 右前方
+            left_back_distance = sensor_data['A']  # 左侧偏后方
+            right_back_distance = sensor_data['F']  # 右侧后方
+
+            # 打印传感器数据和当前阶段
+            print(f"\n当前导航阶段: {self.NAVIGATION_PHASE}")
+            print(f"正前方(C): {front_distance}mm")
+            print(f"左前方(B): {left_front_distance}mm")
+            print(f"右前方(E): {right_front_distance}mm")
+            print(f"右前方（D): {back_distance}mm")
+            print(f"左后方(A): {left_back_distance}mm")
+            print(f"右后方(F): {right_back_distance}mm")
+
+            # 等待串口和机器人初始化
+            # print(f"第一阶段对齐阈值: {PHASE1_ALIGNMENT_THRESHOLD}mm")
+            # print(f"第二阶段距离阈值: {PHASE2_DISTANCE_THRESHOLD}mm")
+            # print(f"左侧墙壁距离范围: {LEFT_WALL_MIN_DISTANCE}-{LEFT_WALL_MAX_DISTANCE}mm")
+            # print(f"最小安全距离: {MIN_SAFE_DISTANCE}mm")
+
+            # 第一阶段：调整位置，使A和B传感器差值小于阈值
+            while self.NAVIGATION_PHASE == 1:
+                a = process_sensor.collect_sensor_data(self.SERIAL_PORT)
+                left_back_distance = a["A"]
+                left_front_distance = a["B"]
+                # 计算A和B传感器的差值
+                a_b_diff = left_back_distance - left_front_distance
+                print(f"A和B传感器差值: {a_b_diff}mm")
+
+                # 根据差值决定转向，但不前进
+                if abs(a_b_diff) > PHASE1_ALIGNMENT_THRESHOLD:  # 差值大于阈值
+                    # A > B，左后方距离大于左前方距离
+                    if a_b_diff > 0:
+                        print("左后方距离大于左前方距离，小幅度右转")
+                        movement_control.move(0, 0, -0.2, self.sport_client, 0.3)
+                    # A < B，左后方距离小于左前方距离
+                    else:
+                        print("左后方距离小于左前方距离，小幅度左转")
+                        movement_control.move(0, 0, 0.2, self.sport_client, 0.3)
+                else:
+                    # 差值小于阈值，位置已调整好
+                    print("位置已调整，检查与左侧墙壁的距离")
+
+                    # 计算左侧传感器的平均距离
+                    left_avg_distance = (left_back_distance + left_front_distance) / 2
+                    print(f"左侧平均距离: {left_avg_distance}mm")
+
+                    # 根据左侧距离决定左右平移
+                    if left_avg_distance > LEFT_WALL_MAX_DISTANCE:
+                        print(f"左侧距离 {left_avg_distance}mm 大于阈值 {LEFT_WALL_MAX_DISTANCE}mm，向左平移")
+                        movement_control.move(0, 0.05, 0, self.sport_client, 0.3)
+                    elif left_avg_distance < LEFT_WALL_MIN_DISTANCE:
+                        print(f"左侧距离 {left_avg_distance}mm 小于阈值 {LEFT_WALL_MIN_DISTANCE}mm，向右平移")
+                        movement_control.move(0, -0.05, 0, self.sport_client, 0.3)
+                    else:
+                        self.NAVIGATION_PHASE = 2
+                        print("位置合适，进入第二阶段")
+                        break
+                        # 左侧距离适中，开始进入下一阶段
+
+            while (self.NAVIGATION_PHASE == 2) and (front_distance > PHASE2_DISTANCE_THRESHOLD):
+                a = process_sensor.collect_sensor_data(self.SERIAL_PORT)
+                front_distance = a['C']
+                print("正在直行")
+                movement_control.move(0.1, 0, 0, self.sport_client, 0.3)
+
+            self.NAVIGATION_PHASE = 3
+            print("执行第三阶段")
+            for i in range(3):
+                movement_control.move(0, 0, 1.1, self.sport_client, 0.2)
+                movement_control.move(0.2, 0, 0, self.sport_client, 0.3)
+
+            for i in range(3):
+                movement_control.move(0, 0, 1, self.sport_client, 0.2)
+                movement_control.move(0.1, 0, 0, self.sport_client, 0.3)
+
+            for i in range(3):
+                movement_control.move(0.3, 0, 0, self.sport_client, 0.3)
+
+            for i in range(5):
+                movement_control.move(0.3, 0, 0.3, self.sport_client, 0.3)
+
+            for i in range(3):
+                movement_control.move(0, -0.3, 0, self.sport_client, 0.3)
+
             self.AVOIDANCE_FLAG = True
             self.STATUS = "LineFollow"
         except Exception as e:
