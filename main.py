@@ -8,6 +8,7 @@ import numpy as np
 from threading import Thread
 from unitree_sdk2py.core.channel import ChannelFactoryInitialize
 from unitree_sdk2py.go2.sport.sport_client import SportClient
+from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import MotionSwitcherClient
 from unitree_sdk2py.go2.video.video_client import VideoClient
 from src.line_patrol.aruco_detector import detect_aruco
 from src.line_patrol import image_process
@@ -35,7 +36,7 @@ class MainExecutor:
     AVOIDANCE_FLAG = False  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，防止在任务过程中就进入终点避障状态
-    LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, -0.2, 0.8, 0.2, 0.2, 0.2, 0.2, -0.8]  # 当检测不到线时向左或向右旋转一个角度
+    LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2, -0.6]  # 当检测不到线时向左或向右旋转一个角度
     NAVIGATION_PHASE = 1  # 避障阶段，第一阶段调整入弯道姿态，第二阶段前进到合适位置，第三阶段左转避障
 
     # 配置串口参数
@@ -64,6 +65,9 @@ class MainExecutor:
         self.sport_client = SportClient()
         self.sport_client.SetTimeout(10.0)
         self.sport_client.Init()
+
+        self.motion_switcher = MotionSwitcherClient()
+        self.motion_switcher.Init()
 
         # 初始化RealSense相机
         self.rs_pipeline = image_process.initialize_camera()
@@ -178,10 +182,14 @@ class MainExecutor:
     def avoidance(self):
         try:
             print("正在执行避障任务")
-            # 巡线结束后前往避障初始位置
-            movement_control.move(1, 0.3, 0.1, self.sport_client, 3)
+            # 巡线结束后前往避障初始位置， client为持续时间
+            self.sport_client.Move(0.4, 0.3, 0.1)
+            time.sleep(3)
+            self.sport_client.StopMove()
+            print("已到达初始位置")
+            self.motion_switcher.SelectMode("normal")
             # 获取各方向的距离
-            sensor_data = process_sensor.collect_sensor_data(self.serial_port)
+            sensor_data = process_sensor.collect_sensor_data(self.SERIAL_PORT)
             front_distance = sensor_data['C']  # 正前方
             left_front_distance = sensor_data['B']  # 左侧偏前方
             right_front_distance = sensor_data['E']  # 右侧前方
@@ -218,11 +226,15 @@ class MainExecutor:
                     # A > B，左后方距离大于左前方距离
                     if a_b_diff > 0:
                         print("左后方距离大于左前方距离，小幅度右转")
-                        movement_control.move(0, 0, -0.2, self.sport_client, 0.3)
+                        self.sport_client.Move(0, 0, -0.2)
+                        time.sleep(0.3)
+                        self.sport_client.StopMove()
                     # A < B，左后方距离小于左前方距离
                     else:
                         print("左后方距离小于左前方距离，小幅度左转")
-                        movement_control.move(0, 0, 0.2, self.sport_client, 0.3)
+                        self.sport_client.Move(0, 0, 0.2)
+                        time.sleep(0.3)
+                        self.sport_client.StopMove()
                 else:
                     # 差值小于阈值，位置已调整好
                     print("位置已调整，检查与左侧墙壁的距离")
@@ -234,10 +246,14 @@ class MainExecutor:
                     # 根据左侧距离决定左右平移
                     if left_avg_distance > LEFT_WALL_MAX_DISTANCE:
                         print(f"左侧距离 {left_avg_distance}mm 大于阈值 {LEFT_WALL_MAX_DISTANCE}mm，向左平移")
-                        movement_control.move(0, 0.05, 0, self.sport_client, 0.3)
+                        self.sport_client.Move(0, 0.05, 0)
+                        time.sleep(0.3)
+                        self.sport_client.StopMove()
                     elif left_avg_distance < LEFT_WALL_MIN_DISTANCE:
                         print(f"左侧距离 {left_avg_distance}mm 小于阈值 {LEFT_WALL_MIN_DISTANCE}mm，向右平移")
-                        movement_control.move(0, -0.05, 0, self.sport_client, 0.3)
+                        self.sport_client.Move(0, -0.05, 0)
+                        time.sleep(0.3)
+                        self.sport_client.StopMove()
                     else:
                         self.NAVIGATION_PHASE = 2
                         print("位置合适，进入第二阶段")
@@ -267,10 +283,12 @@ class MainExecutor:
                 movement_control.move(0.3, 0, 0.3, self.sport_client, 0.3)
 
             for i in range(3):
-                movement_control.move(0, -0.3, 0, self.sport_client, 0.3)
+                movement_control.move(-0.1, -0.4, 0, self.sport_client, 0.3)
 
             self.AVOIDANCE_FLAG = True
             self.STATUS = "LineFollow"
+            self.motion_switcher.SelectMode("ai")
+            self.sport_client.FreeWalk(True)
         except Exception as e:
             print(f"[avoidance]程序异常退出: {e}")
             raise e
@@ -471,6 +489,8 @@ class MainExecutor:
         try:
             # 向前跳
             # self.sport_client.FrontJump()
+            self.motion_switcher.SelectMode("ai")
+            self.sport_client.FreeWalk(True)
             while True:
                 # 0.5秒检测一次任务状态
                 time.sleep(0.5)
