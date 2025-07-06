@@ -33,7 +33,7 @@ LEFT_WALL_MIN_DISTANCE = int(os.environ.get("LEFT_WALL_MIN_DISTANCE"))
 class MainExecutor:
     # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs、测试Test
     STATUS = "LineFollow"
-    AVOIDANCE_FLAG = False  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
+    AVOIDANCE_FLAG = True  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，防止在任务过程中就进入终点避障状态
     LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2, -0.6]  # 当检测不到线时向左或向右旋转一个角度
@@ -103,6 +103,7 @@ class MainExecutor:
                         # 第一次检测到零号Aruco码
                         if self.PICK_FLAG is False:
                             print("PICKFLAG is False")
+                            movement_control.move(0.5, 0, 0, self.sport_client, 0.3)
                             self.STATUS = "Place1"
                             return
                         # 第二次检测到零号Aruco码，向右转180度继续巡线
@@ -206,12 +207,6 @@ class MainExecutor:
             print(f"左后方(A): {left_back_distance}mm")
             print(f"右后方(F): {right_back_distance}mm")
 
-            # 等待串口和机器人初始化
-            # print(f"第一阶段对齐阈值: {PHASE1_ALIGNMENT_THRESHOLD}mm")
-            # print(f"第二阶段距离阈值: {PHASE2_DISTANCE_THRESHOLD}mm")
-            # print(f"左侧墙壁距离范围: {LEFT_WALL_MIN_DISTANCE}-{LEFT_WALL_MAX_DISTANCE}mm")
-            # print(f"最小安全距离: {MIN_SAFE_DISTANCE}mm")
-
             # 第一阶段：调整位置，使A和B传感器差值小于阈值
             while self.NAVIGATION_PHASE == 1:
                 a = process_sensor.collect_sensor_data(self.SERIAL_PORT)
@@ -287,7 +282,7 @@ class MainExecutor:
 
             self.AVOIDANCE_FLAG = True
             self.STATUS = "LineFollow"
-            self.motion_switcher.SelectMode("ai")
+            # self.motion_switcher.SelectMode("ai")
             self.sport_client.FreeWalk(True)
         except Exception as e:
             print(f"[avoidance]程序异常退出: {e}")
@@ -300,7 +295,7 @@ class MainExecutor:
             print("正在执行第一次放置任务")
             self.sport_client.Stretch()
             time.sleep(1)
-            forward_time = 10  # 前进时间，时间颗粒度为0.5s
+            forward_time = 8.5  # 前进时间，时间颗粒度为0.5s
             # 前进巡线阶段
             while True:
                 if forward_time <= 0:
