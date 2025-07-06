@@ -53,7 +53,7 @@ Z_SCALE = 1.0  # Z轴缩放系数
 
 class MainExecutor:
     # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs、测试Test
-    STATUS = "Test"
+    STATUS = "LineFollow"
     AVOIDANCE_FLAG = False  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，防止在任务过程中就进入终点避障状态
@@ -187,7 +187,7 @@ class MainExecutor:
                     print("未检测到线")
                     if self.AVOIDANCE_FLAG is False:
                         if self.CAMERA_HIGH_POS is False:
-                            self.aruco_arm_controller.line_follow_hight()
+                            # self.aruco_arm_controller.line_follow_hight()
                             self.CAMERA_HIGH_POS = True
                             continue
                         else:
@@ -196,10 +196,12 @@ class MainExecutor:
                     else:
                         # 方向修正完毕之后还没找到线就退出
                         if correct_time >= len(self.LINE_CORRECT_TIME):
+                            print("巡线方向修正-后退")
                             movement_control.move(-0.5, 0, 0, self.sport_client, 1)
                             return
                         # 向左和向右修正方向
                         else:
+                            print("巡线方向修正-偏转")
                             movement_control.turn(self.sport_client, self.LINE_CORRECT_TIME[correct_time])
                             correct_time += 1
 
@@ -212,9 +214,9 @@ class MainExecutor:
     def avoidance(self):
         try:
             print("正在执行避障任务")
-            self.aruco_arm_controller.fold()
+            # self.aruco_arm_controller.fold()
             # 巡线结束后前往避障初始位置， client为持续时间
-            self.sport_client.Move(0.4, 0.3, 0.1)
+            self.sport_client.Move(0.59, 0.18, 0.1)
             time.sleep(3)
             self.sport_client.StopMove()
             print("已到达初始位置")
@@ -304,15 +306,15 @@ class MainExecutor:
             for i in range(3):
                 movement_control.move(0.3, 0, 0, self.sport_client, 0.3)
 
-            for i in range(5):
-                movement_control.move(0.3, 0, 0.3, self.sport_client, 0.3)
+            for i in range(3):
+                movement_control.move(0.4, 0, 0.3, self.sport_client, 0.3)
 
             for i in range(3):
                 movement_control.move(-0.1, -0.4, 0, self.sport_client, 0.3)
 
             self.AVOIDANCE_FLAG = True
             self.STATUS = "LineFollow"
-            self.aruco_arm_controller.line_follow()
+            # self.aruco_arm_controller.line_follow()
             time.sleep(3)
             self.motion_switcher.SelectMode("ai")
         except Exception as e:
@@ -324,7 +326,6 @@ class MainExecutor:
     def place1(self):
         try:
             print("正在执行第一次放置任务")
-            time.sleep(1)
             movement_control.move(0.5, 0, 0, self.sport_client, 0.5)
             forward_time = 8.5  # 前进时间，时间颗粒度为0.5s
             # 前进巡线阶段
@@ -367,8 +368,12 @@ class MainExecutor:
                 else:  # 如果未检测到线
                     print("未检测到线")
 
+            movement_control.move(0, 0.2, 0, self.sport_client, 1)
             # 执行放置动作
-            time.sleep(1)
+            time.sleep(5)
+            self.aruco_arm_controller.place()
+            self.aruco_arm_controller.fold()
+
 
         except Exception as e:
             print(f"[place1]程序异常退出: {e}")
@@ -382,8 +387,10 @@ class MainExecutor:
     # 第二次放置任务主流程
     def place2(self):
         try:
-            print("正在执行第一次放置任务")
-            time.sleep(1)
+            print("正在执行第二次放置任务")
+            self.STATUS = "LineFollow"
+            return
+
             forward_time = 8.5  # 前进时间，时间颗粒度为0.5s
             # 前进巡线阶段
             while True:
@@ -426,7 +433,7 @@ class MainExecutor:
                     print("未检测到线")
 
             # 执行放置动作
-            time.sleep(1)
+            time.sleep(3)
 
         except Exception as e:
             print(f"[place2]程序异常退出: {e}")
@@ -448,7 +455,7 @@ class MainExecutor:
         try:
             print("正在执行上台阶任务")
             xVol = 0.5
-            movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 3)
+            movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 3.6)
             movement_control.turn_left(self.sport_client)
             movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 2)
             movement_control.move(0, 0, 1, Client = self.sport_client, Second = 1.5)
@@ -471,7 +478,8 @@ class MainExecutor:
 
     # 测试程序状态
     def test(self):
-        self.aruco_arm_controller.pick_main(self.rs_pipeline)
+        print("test")
+        self.aruco_arm_controller.run(self.rs_pipeline)
         # while True:
         #     time.sleep(0.05)
         #     frame = image_process.get_frame_from_camera(self.rs_pipeline)
@@ -520,6 +528,8 @@ class MainExecutor:
                 movement_control.move(0, 0.5, 0, self.sport_client, 1.5)
                 movement_control.move(0.5, 0, 0, self.sport_client, 1.8)
                 movement_control.move(0, -0.5, 0, self.sport_client, 2)
+                # print("jump")
+                # self.sport_client.FrontJump()
             while True:
                 # 0.5秒检测一次任务状态
                 time.sleep(0.5)

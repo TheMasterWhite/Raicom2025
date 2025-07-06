@@ -73,14 +73,14 @@ class ArucoArmController:
             # -------------- 发送机械臂初始姿态指令 --------------
             init_pose_cmd = {
                 "T": 102,
-                "base": -1.53,
-                "shoulder": 1.0,
-                "elbow": 1.24,
-                "wrist": 0.76,
+                "base": -1.51,
+                "shoulder": -1.6,
+                "elbow": 2.96,
+                "wrist": 0,
                 "roll": 0,
-                "hand": 3.0,
+                "hand": 3.14,
                 "spd": 1000,
-                "acc": 10
+                "acc": 10,
             }
             self.send_command(init_pose_cmd)
             # ---------------------------------------------------
@@ -348,8 +348,6 @@ class ArucoArmController:
 
 
     def fold(self):
-        # self.send_command({"T": 100})
-        # time.sleep(3)
         command = {
             "T": 102,
             "base": -1.51,
@@ -397,6 +395,17 @@ class ArucoArmController:
         }
         self.send_command(command)
         print("机械臂提高")
+        time.sleep(3)
+
+
+    def place(self):
+        command = {"T": 102, "base": 0.12, "shoulder": 0.56, "elbow": 1.0, "wrist": 1.20, "roll": 0.1, "hand": 3.14,
+                   "spd": 1000, "acc": 10}
+        self.send_command(command)
+        time.sleep(5)
+        command = {"T": 106, "cmd": 1.08, "spd": 1000, "acc": 10}
+        self.send_command(command)
+        print("放置物资")
         time.sleep(3)
 
 
