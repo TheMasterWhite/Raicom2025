@@ -55,30 +55,8 @@ class ArucoArmController:
         self.camera_matrix = None
         self.dist_coeffs = None
 
-        # 初始化RealSense相机
-        self.pipeline = rs.pipeline()
-        self.config = rs.config()
-
-        # 配置深度和彩色流
-        self.config.enable_stream(rs.stream.depth, 640, 480, rs.format.z16, 30)
-        self.config.enable_stream(rs.stream.color, 640, 480, rs.format.bgr8, 30)
-
-        try:
-            # 启动相机
-            self.profile = self.pipeline.start(self.config)
-
-            # 获取相机内参
-            self.get_camera_intrinsics()
-
-            # 创建对齐对象
-            self.align = rs.align(rs.stream.color)
-
-            # 等待相机稳定
-            time.sleep(1)
-        except Exception as e:
-            print(f"相机初始化失败: {e}")
-            self.running = False
-            return
+        # 创建对齐对象
+        self.align = rs.align(rs.stream.color)
 
         try:
             # 初始化串口通信 (简化逻辑)
@@ -95,13 +73,14 @@ class ArucoArmController:
             # -------------- 发送机械臂初始姿态指令 --------------
             init_pose_cmd = {
                 "T": 102,
-                "base": -1.53,
-                "shoulder": 1.0,
-                "elbow": 1.24,
-                "wrist": 0.76,
+                "base": -1.51,
+                "shoulder": -1.6,
+                "elbow": 2.96,
+                "wrist": 0,
                 "roll": 0,
-                "hand": 3.0,
-                "spd": 0, "acc": 10
+                "hand": 3.14,
+                "spd": 1000,
+                "acc": 10,
             }
             self.send_command(init_pose_cmd)
             # ---------------------------------------------------
@@ -109,7 +88,6 @@ class ArucoArmController:
             print(f"串口初始化失败: {e}")
             print(f"请检查串口 {SERIAL_PORT} 是否可用")
             self.running = False
-            self.pipeline.stop()
             return
 
         # 使用预设的机械臂当前位置（无需发送 105 指令）
@@ -355,9 +333,7 @@ class ArucoArmController:
 
 
     def cleanup(self):
-
         self.running = False
-
         # 给线程一些时间退出
         time.sleep(0.5)
 
@@ -368,165 +344,144 @@ class ArucoArmController:
             time.sleep(0.1)
             self.ser.close()
 
-        if hasattr(self, 'pipeline'):
-            self.pipeline.stop()
-
         cv2.destroyAllWindows()
 
 
-    def pick(self):
-        """主循环"""
-        global X_SCALE, Y_SCALE, Z_SCALE
+    def fold(self):
+        command = {
+            "T": 102,
+            "base": -1.51,
+            "shoulder": -1.6,
+            "elbow": 2.96,
+            "wrist": 0,
+            "roll": 0,
+            "hand": 3.14,
+            "spd": 1000,
+            "acc": 10,
+        }
+        self.send_command(command)
+        print("机械臂收起")
+        time.sleep(3)
+
+
+    def line_follow(self):
+        command = {
+            "T": 102,
+            "base": -1.53,
+            "shoulder": 1.0,
+            "elbow": 1.24,
+            "wrist": 0.76,
+            "roll": 0,
+            "hand": 3.0,
+            "spd": 1000,
+            "acc": 10
+        }
+        self.send_command(command)
+        print("机械臂展开")
+        time.sleep(3)
+
+
+    def line_follow_hight(self):
+        command = {
+            "T": 102,
+            "base": -1.47,
+            "shoulder": 1.4,
+            "elbow": 0.15,
+            "wrist": 1.57,
+            "roll": 0,
+            "hand": 3.14,
+            "spd": 1000,
+            "acc": 10
+        }
+        self.send_command(command)
+        print("机械臂提高")
+        time.sleep(3)
+
+
+    def place(self):
+        command = {"T": 102, "base": 0.12, "shoulder": 0.56, "elbow": 1.0, "wrist": 1.20, "roll": 0.1, "hand": 3.14,
+                   "spd": 1000, "acc": 10}
+        self.send_command(command)
+        time.sleep(5)
+        command = {"T": 106, "cmd": 1.08, "spd": 1000, "acc": 10}
+        self.send_command(command)
+        print("放置物资")
+        time.sleep(3)
+
+
+    def pick_main(self, pipe_line):
         if not self.running:
             print("初始化失败，无法运行")
             return
 
+        detection_start = None  # 第一次检测到目标的时间
+        moved = False  # 是否已完成抓取动作
+
         try:
-            move_to_target = False
-
             while self.running:
-                # 如果当前位置还未获取到真实反馈，等待
-                if self.arm_position["x"] == 0 and self.arm_position["y"] == 0 and self.arm_position["z"] == 0:
-                    if DEBUG_MODE:
-                        print("等待机械臂反馈真实位置...")
-                    time.sleep(0.1)
-                    continue
-
-                # 等待一组帧 (深度和彩色)
+                # 等待一组帧 (彩色 + 深度)
                 try:
-                    frames = self.pipeline.wait_for_frames(timeout_ms = 1000)
+                    frames = pipe_line.wait_for_frames(timeout_ms = 1000)
                 except Exception as e:
                     print(f"获取相机帧失败: {e}")
                     continue
 
-                # 对齐深度帧到彩色帧
                 aligned_frames = self.align.process(frames)
                 depth_frame = aligned_frames.get_depth_frame()
                 color_frame = aligned_frames.get_color_frame()
-
                 if not depth_frame or not color_frame:
                     continue
 
-                # 转换为numpy数组
                 depth_image = np.asanyarray(depth_frame.get_data())
                 color_image = np.asanyarray(color_frame.get_data())
 
-                # 检测ArUco码
                 detected, center, tvec = self.detect_aruco_marker(color_image)
+                if detected and center is not None and not moved:
+                    pos_3d = (
+                        np.squeeze(tvec) if tvec is not None else self.get_3d_position(depth_frame, *center)
+                    )
+                    target_x, target_y, target_z = self.calculate_target_position(pos_3d)
 
-                if detected and center is not None:
-                    # 优先使用 solvePnP 的 tvec（单位米，直接为相机坐标系下的 ArUco 中心）
-                    if tvec is not None:
-                        position_3d = np.squeeze(tvec)  # 转成一维数组 [x, y, z]
-                    else:
-                        # 若 tvec 获取失败，再回退到深度图方法
-                        position_3d = self.get_3d_position(depth_frame, center[0], center[1])
+                    # 调试信息
+                    if DEBUG_MODE:
+                        print("\n===== 坐标信息 =====")
+                        print(
+                            f"当前机械臂坐标: X={self.arm_position['x']:.1f}, Y={self.arm_position['y']:.1f}, Z={self.arm_position['z']:.1f}"
+                        )
+                        print(
+                            f"ArUco相机坐标(米): X={pos_3d[0]:.3f}, Y={pos_3d[1]:.3f}, Z={pos_3d[2]:.3f}"
+                        )
+                        print(f"目标机械臂坐标: X={target_x:.1f}, Y={target_y:.1f}, Z={target_z:.1f}")
+                        print("=====================")
 
-                    # 计算目标位置
-                    target_x, target_y, target_z = self.calculate_target_position(position_3d)
-
-                    # 打印当前机械臂坐标、ArUco在深度相机下的坐标、目标机械臂坐标
-                    print("\n===== 坐标信息 =====")
-                    print(
-                        f"当前机械臂坐标: X={self.arm_position['x']:.1f}, Y={self.arm_position['y']:.1f}, Z={self.arm_position['z']:.1f}")
-                    print(
-                        f"ArUco在相机坐标系下的坐标(米): X={position_3d[0]:.3f}, Y={position_3d[1]:.3f}, Z={position_3d[2]:.3f}")
-                    # 按新的映射关系打印坐标增量
-                    delta_x_mm = -position_3d[1] * 1000 * X_SCALE
-                    delta_y_mm = position_3d[0] * 1000 * Y_SCALE
-                    delta_z_mm = -position_3d[2] * 1000 * Z_SCALE
-
-                    print(f"转换后的坐标增量(毫米): X={delta_x_mm:.1f}, Y={delta_y_mm:.1f}, Z={delta_z_mm:.1f}")
-                    print(f"目标机械臂坐标: X={target_x:.1f}, Y={target_y:.1f}, Z={target_z:.1f}")
-                    print("=====================")
-
-                    # 显示信息到图像上
-                    camera_info = f"相机: X={position_3d[0]:.3f}m, Y={position_3d[1]:.3f}m, Z={position_3d[2]:.3f}m"
-                    current_info = f"当前: X={self.arm_position['x']:.1f}, Y={self.arm_position['y']:.1f}, Z={self.arm_position['z']:.1f}"
-                    target_info = f"目标: X={target_x:.1f}, Y={target_y:.1f}, Z={target_z:.1f}"
-
-                    cv2.putText(color_image, camera_info, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
-                    cv2.putText(color_image, current_info, (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
-                    cv2.putText(color_image, target_info, (10, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
-
-                    # 如果按下'm'键，移动机械臂到目标位置
-                    if move_to_target:
+                    # 记录第一次检测时间，3 秒后执行抓取
+                    if detection_start is None:
+                        detection_start = time.time()
+                    elif time.time() - detection_start >= 3:
+                        # 移动到目标
                         self.move_arm_to_position(target_x, target_y, target_z)
+                        time.sleep(3)  # 等待机械臂到位
 
-                        # ---------------- 发送夹爪夹紧指令 ----------------
-                        # 当机械臂移动到目标位置后, 额外发送 T=106 指令以夹紧夹爪
-                        # cmd 数值 3.14 为夹紧动作, spd 与 acc 设为 0 表示使用默认速度/加速度
-                        self.send_command({
-                            "T": 106,
-                            "cmd": 3.14,
-                            "spd": 0,
-                            "acc": 100
-                        })
-                        # --------------------------------------------------
+                        # 夹爪夹紧
+                        self.send_command({"T": 106, "cmd": 3.14, "spd": 0, "acc": 10})
+                        print("已发送夹取指令")
+                        time.sleep(3)  # 夹取完成等待 3 秒
 
-                        move_to_target = False
-                        time.sleep(1)  # 等待移动完成
+                        # 复位并退出
+                        self.send_command({"T": 100})
+                        print("已发送复位指令，程序结束")
+                        moved = True
+                        break
                 else:
-                    cv2.putText(color_image, f"未检测到ArUco ID {self.target_id}", (10, 30), cv2.FONT_HERSHEY_SIMPLEX,
-                                0.6, (0, 0, 255), 2)
+                    # 如果当前帧未检测到目标，重置计时器
+                    detection_start = None
 
-                # 创建深度可视化图像
-                depth_colormap = cv2.applyColorMap(cv2.convertScaleAbs(depth_image, alpha = 0.03), cv2.COLORMAP_JET)
-
-                # 显示图像
+                # 显示彩色与深度图（可选）
+                depth_vis = cv2.applyColorMap(
+                    cv2.convertScaleAbs(depth_image, alpha = 0.03), cv2.COLORMAP_JET
+                )
                 cv2.imshow("Color", color_image)
-                cv2.imshow("Depth", depth_colormap)
-
-                # 键盘控制
-                key = cv2.waitKey(1)
-                if key == 27:  # ESC
-                    break
-                elif key == ord('m'):  # 按'm'移动到目标位置
-                    move_to_target = True
-                elif key == ord('p'):  # 按'p'获取当前机械臂位置
-                    self.get_arm_position()
-                elif key == ord('o'):  # 按'o'设置偏置
-                    try:
-                        x_offset = float(input("输入X轴偏置(mm): "))
-                        y_offset = float(input("输入Y轴偏置(mm): "))
-                        z_offset = float(input("输入Z轴偏置(mm): "))
-                        self.position_offset = [x_offset, y_offset, z_offset]
-                        print(f"位置偏置已设置为: X={x_offset}mm, Y={y_offset}mm, Z={z_offset}mm")
-                    except ValueError:
-                        print("输入无效，请输入数字")
-                elif key == ord('s'):  # 按's'调整缩放系数
-                    try:
-                        X_SCALE = float(input(f"输入X轴缩放系数(当前{X_SCALE}): ") or X_SCALE)
-                        Y_SCALE = float(input(f"输入Y轴缩放系数(当前{Y_SCALE}): ") or Y_SCALE)
-                        Z_SCALE = float(input(f"输入Z轴缩放系数(当前{Z_SCALE}): ") or Z_SCALE)
-                        print(f"缩放系数已设置为: X={X_SCALE}, Y={Y_SCALE}, Z={Z_SCALE}")
-                    except ValueError:
-                        print("输入无效，请输入数字")
-
+                cv2.imshow("Depth", depth_vis)
+                cv2.waitKey(1)  # 仅用于刷新窗口，无键盘控制逻辑
         finally:
             self.cleanup()
-
-
-def signal_handler(sig, frame):
-    global controller
-    if controller:
-        controller.cleanup()
-    sys.exit(0)
-
-
-# 全局控制器实例，用于信号处理
-controller = None
-
-
-def main():
-    # 注册信号处理器
-    signal.signal(signal.SIGINT, signal_handler)
-
-    # 创建并运行控制器
-    global controller
-    controller = ArucoArmController()
-    controller.run()
-
-
-if __name__ == "__main__":
-    main()
