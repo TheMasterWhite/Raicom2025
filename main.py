@@ -3,7 +3,11 @@ import time
 import sys
 import cv2
 import ast
+import pyrealsense2 as rs
 import serial
+import json
+import signal
+import threading
 import numpy as np
 from threading import Thread
 from unitree_sdk2py.core.channel import ChannelFactoryInitialize
@@ -15,6 +19,7 @@ from src.line_patrol import image_process
 from src.line_patrol.calculate_volocity import get_volocity
 from src.utils import movement_control
 from src.avoidance import process_sensor
+from src.pick.ArucoArmController import ArucoArmController
 from dotenv import load_dotenv
 
 # 加载配置文件变量
@@ -29,10 +34,26 @@ MIN_SAFE_DISTANCE = int(os.environ.get("MIN_SAFE_DISTANCE"))
 LEFT_WALL_MAX_DISTANCE = int(os.environ.get("LEFT_WALL_MAX_DISTANCE"))
 LEFT_WALL_MIN_DISTANCE = int(os.environ.get("LEFT_WALL_MIN_DISTANCE"))
 
+# 用户可配置参数
+SERIAL_PORT = "/dev/ttyUSB0"  # 串口，根据实际情况修改
+BAUDRATE = 115200  # 波特率
+ARUCO_ID = 0  # ArUco标记ID
+ARUCO_SIZE = 0.08  # ArUco标记尺寸(米)
+POSITION_OFFSET = [70, 30, 120]  # 位置偏置 [X, Y, Z](毫米)
+ARM_SPEED = 0.25  # 机械臂移动速度
+# 这些参数会随同位置指令一起发送到机械臂，以设置末端执行器姿态
+ARM_T = 1.57  # 俯仰角（弧度）
+ARM_R = 0.0  # 滚转角（弧度）
+ARM_G = 1.08  # 夹爪开合（自定义单位或弧度）
+# 坐标转换系数 - 调整这些值可以修正坐标转换误差
+X_SCALE = 1.0  # X轴缩放系数
+Y_SCALE = 1.0  # Y轴缩放系数
+Z_SCALE = 1.0  # Z轴缩放系数
+
 
 class MainExecutor:
     # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs、测试Test
-    STATUS = "LineFollow"
+    STATUS = "STOP"
     AVOIDANCE_FLAG = False  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，防止在任务过程中就进入终点避障状态
@@ -489,6 +510,9 @@ class MainExecutor:
         try:
             # 向前跳
             # self.sport_client.FrontJump()
+            cmd = {"T": 102, "base": -1.53, "shoulder": 1.0, "elbow": 1.24, "wrist": 0.76, "roll": 0, "hand": 3.0,
+                   "spd": 0, "acc": 10}
+            ArucoArmController.send_command()
             self.motion_switcher.SelectMode("ai")
             self.sport_client.FreeWalk(True)
             while True:
