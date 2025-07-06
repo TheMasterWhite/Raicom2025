@@ -90,6 +90,8 @@ class MainExecutor:
         self.motion_switcher = MotionSwitcherClient()
         self.motion_switcher.Init()
 
+        self.aruco_arm_controller = ArucoArmController()
+
         # 初始化RealSense相机
         self.rs_pipeline = image_process.initialize_camera()
         if self.rs_pipeline is None:
@@ -510,9 +512,6 @@ class MainExecutor:
         try:
             # 向前跳
             # self.sport_client.FrontJump()
-            cmd = {"T": 102, "base": -1.53, "shoulder": 1.0, "elbow": 1.24, "wrist": 0.76, "roll": 0, "hand": 3.0,
-                   "spd": 0, "acc": 10}
-            ArucoArmController.send_command()
             self.motion_switcher.SelectMode("ai")
             self.sport_client.FreeWalk(True)
             while True:

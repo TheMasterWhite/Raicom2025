@@ -11,9 +11,9 @@ import signal
 # 用户可配置参数
 SERIAL_PORT = "/dev/ttyUSB0"  # 串口，根据实际情况修改
 BAUDRATE = 115200  # 波特率
-ARUCO_ID = 0  # ArUco标记ID
-ARUCO_SIZE = 0.08  # ArUco标记尺寸(米)
-POSITION_OFFSET = [70, 30, 120]  # 位置偏置 [X, Y, Z](毫米)
+ARUCO_ID = 3  # ArUco标记ID
+ARUCO_SIZE = 0.025  # ArUco标记尺寸(米)
+POSITION_OFFSET = [70, 50, 120]  # 位置偏置 [X, Y, Z](毫米)
 ARM_SPEED = 0.25  # 机械臂移动速度
 
 # ------------------ 新增默认姿态参数 ------------------
@@ -81,8 +81,8 @@ class ArucoArmController:
             return
 
         try:
-            # 初始化串口通信
-            self.ser = serial.Serial(SERIAL_PORT, baudrate = BAUDRATE, dsrdtr = None, timeout = 1)
+            # 初始化串口通信 (简化逻辑)
+            self.ser = serial.Serial(SERIAL_PORT, baudrate = BAUDRATE, dsrdtr = None)
             self.ser.setRTS(False)
             self.ser.setDTR(False)
             print(f"串口已连接: {SERIAL_PORT}, 波特率: {BAUDRATE}")
@@ -91,6 +91,20 @@ class ArucoArmController:
             self.serial_thread = threading.Thread(target = self.read_serial)
             self.serial_thread.daemon = True
             self.serial_thread.start()
+
+            # -------------- 发送机械臂初始姿态指令 --------------
+            init_pose_cmd = {
+                "T": 102,
+                "base": -1.53,
+                "shoulder": 1.0,
+                "elbow": 1.24,
+                "wrist": 0.76,
+                "roll": 0,
+                "hand": 3.0,
+                "spd": 0, "acc": 10
+            }
+            self.send_command(init_pose_cmd)
+            # ---------------------------------------------------
         except Exception as e:
             print(f"串口初始化失败: {e}")
             print(f"请检查串口 {SERIAL_PORT} 是否可用")
@@ -98,29 +112,19 @@ class ArucoArmController:
             self.pipeline.stop()
             return
 
-        # 机械臂当前位置
-        self.arm_position = {"x": 0, "y": 0, "z": 0}
-
-        # 获取机械臂当前位置，并持续询问直到收到非零坐标或超时
-        max_tries = 50  # 最多尝试次数
-        interval_sec = 0.1  # 询问间隔
-
-        for i in range(max_tries):
-            # 发送获取位置指令
-            self.get_arm_position()
-
-            # 等待短暂时间让串口线程接收反馈
-            time.sleep(interval_sec)
-
-            if self.arm_position["x"] != 0 or self.arm_position["y"] != 0 or self.arm_position["z"] != 0:
-                if DEBUG_MODE:
-                    print(f"已获取到机械臂初始位置 (共尝试 {i + 1} 次)")
-                break
-            else:
-                if DEBUG_MODE:
-                    print("等待机械臂反馈真实位置...")
-        else:
-            print("在预定时间内未能获取机械臂位置，程序仍将继续运行，但位置为0")
+        # 使用预设的机械臂当前位置（无需发送 105 指令）
+        self.arm_position = {
+            "x": 150.9632555,
+            "y": -0.46315092,
+            "z": 49.43023268
+        }
+        if DEBUG_MODE:
+            print(
+                f"使用预设机械臂初始位置: "
+                f"X={self.arm_position['x']:.1f}, "
+                f"Y={self.arm_position['y']:.1f}, "
+                f"Z={self.arm_position['z']:.1f}"
+            )
 
 
     def get_camera_intrinsics(self):
@@ -351,29 +355,22 @@ class ArucoArmController:
 
 
     def cleanup(self):
-        """清理资源"""
-        print("正在清理资源...")
+
         self.running = False
 
-        time.sleep(0.5)  # 给线程一些时间退出
+        # 给线程一些时间退出
+        time.sleep(0.5)
 
-        # 关闭串口
         if hasattr(self, 'ser') and self.ser.is_open:
-            try:
-                self.ser.close()
-                print("串口已关闭")
-            except:
-                pass
+            # 在关闭串口前发送复位指令, 使机械臂回到安全状态
+            self.send_command({"T": 100})
+            # 等待指令发送完成
+            time.sleep(0.1)
+            self.ser.close()
 
-        # 停止相机流
         if hasattr(self, 'pipeline'):
-            try:
-                self.pipeline.stop()
-                print("相机已停止")
-            except:
-                pass
+            self.pipeline.stop()
 
-        # 关闭所有窗口
         cv2.destroyAllWindows()
 
 
@@ -418,8 +415,12 @@ class ArucoArmController:
                 detected, center, tvec = self.detect_aruco_marker(color_image)
 
                 if detected and center is not None:
-                    # 获取3D位置
-                    position_3d = self.get_3d_position(depth_frame, center[0], center[1])
+                    # 优先使用 solvePnP 的 tvec（单位米，直接为相机坐标系下的 ArUco 中心）
+                    if tvec is not None:
+                        position_3d = np.squeeze(tvec)  # 转成一维数组 [x, y, z]
+                    else:
+                        # 若 tvec 获取失败，再回退到深度图方法
+                        position_3d = self.get_3d_position(depth_frame, center[0], center[1])
 
                     # 计算目标位置
                     target_x, target_y, target_z = self.calculate_target_position(position_3d)
@@ -429,7 +430,7 @@ class ArucoArmController:
                     print(
                         f"当前机械臂坐标: X={self.arm_position['x']:.1f}, Y={self.arm_position['y']:.1f}, Z={self.arm_position['z']:.1f}")
                     print(
-                        f"ArUco在深度相机下的坐标(米): X={position_3d[0]:.3f}, Y={position_3d[1]:.3f}, Z={position_3d[2]:.3f}")
+                        f"ArUco在相机坐标系下的坐标(米): X={position_3d[0]:.3f}, Y={position_3d[1]:.3f}, Z={position_3d[2]:.3f}")
                     # 按新的映射关系打印坐标增量
                     delta_x_mm = -position_3d[1] * 1000 * X_SCALE
                     delta_y_mm = position_3d[0] * 1000 * Y_SCALE
@@ -451,6 +452,18 @@ class ArucoArmController:
                     # 如果按下'm'键，移动机械臂到目标位置
                     if move_to_target:
                         self.move_arm_to_position(target_x, target_y, target_z)
+
+                        # ---------------- 发送夹爪夹紧指令 ----------------
+                        # 当机械臂移动到目标位置后, 额外发送 T=106 指令以夹紧夹爪
+                        # cmd 数值 3.14 为夹紧动作, spd 与 acc 设为 0 表示使用默认速度/加速度
+                        self.send_command({
+                            "T": 106,
+                            "cmd": 3.14,
+                            "spd": 0,
+                            "acc": 100
+                        })
+                        # --------------------------------------------------
+
                         move_to_target = False
                         time.sleep(1)  # 等待移动完成
                 else:
@@ -495,9 +508,6 @@ class ArucoArmController:
 
 
 def signal_handler(sig, frame):
-    """处理Ctrl+C信号"""
-    print("\n程序被用户中断")
-    # 不直接退出，让cleanup函数执行
     global controller
     if controller:
         controller.cleanup()
