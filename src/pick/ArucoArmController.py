@@ -374,6 +374,37 @@ class ArucoArmController:
         cv2.destroyAllWindows()
 
 
+    def fold(self):
+        command = {
+            "T": 102,
+            "base": -1.51,
+            "shoulder": -1.6,
+            "elbow": 2.96,
+            "wrist": 0,
+            "roll": 0,
+            "hand": 3.14,
+            "spd": 0,
+            "acc": 10,
+        }
+        self.send_command(command)
+        print("机械臂收起")
+
+
+    def line_follow(self):
+        command = {
+            "T": 102,
+            "base": -1.53,
+            "shoulder": 1.0,
+            "elbow": 1.24,
+            "wrist": 0.76,
+            "roll": 0,
+            "hand": 3.0,
+            "spd": 0, "acc": 10
+        }
+        self.send_command(command)
+        print("机械臂展开")
+
+
     def pick(self):
         """主循环"""
         global X_SCALE, Y_SCALE, Z_SCALE

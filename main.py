@@ -103,6 +103,7 @@ class MainExecutor:
     # 巡线任务主流程
     def line_follow(self):
         try:
+
             # 超过n次未检测到线就进入避障状态
             switch_count = int(os.environ.get("AVOIDANCE_SWITCH_COUNT"))
             correct_time = 0  # 修正次数
@@ -206,6 +207,8 @@ class MainExecutor:
     def avoidance(self):
         try:
             print("正在执行避障任务")
+            self.aruco_arm_controller.fold()
+            time.sleep(1)
             # 巡线结束后前往避障初始位置， client为持续时间
             self.sport_client.Move(0.4, 0.3, 0.1)
             time.sleep(3)
