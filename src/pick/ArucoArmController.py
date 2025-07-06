@@ -374,7 +374,7 @@ class ArucoArmController:
         cv2.destroyAllWindows()
 
 
-    def run(self):
+    def pick(self):
         """主循环"""
         global X_SCALE, Y_SCALE, Z_SCALE
         if not self.running:
