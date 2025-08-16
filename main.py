@@ -19,7 +19,7 @@ from src.line_patrol import image_process
 from src.line_patrol.calculate_volocity import get_volocity
 from src.utils import movement_control
 from src.avoidance import process_sensor
-from src.pick.ArucoArmController import ArucoArmController
+from src.pick.aruco_arm_controller import ArucoArmController
 from dotenv import load_dotenv
 
 # 加载配置文件变量
