@@ -1,5 +1,6 @@
 from unitree_sdk2py.go2.sport.sport_client import SportClient
 import time
+from src import *
 
 
 # 移动控制接口，x、y方向线速度、航向角速度、控制客户端与运动时间
