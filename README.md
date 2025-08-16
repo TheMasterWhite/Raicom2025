@@ -1,4 +1,4 @@
-# Raicom2025项目说明文档
+# 🤖 Raicom2025四足多模态巡检
 
 ## 📁 项目目录结构
 
@@ -18,7 +18,7 @@ Raicom2025/
 │       └── tools.py              # 通用工具
 │
 ├── main.py                       # 主程序入口
-├── config.yaml                   # 全局配置文件（参数集中管理）
+├── config.yaml                   # 配置文件
 ├── docs/                         # 项目文档目录
 └── README.md                     # 本项目说明文档
 ```
