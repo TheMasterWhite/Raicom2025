@@ -25,8 +25,8 @@ from src.pick.aruco_arm_controller import ArucoArmController
 
 class MainExecutor:
     # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs、测试Test
-    STATUS = "LineFollow"
-    AVOIDANCE_FLAG = False  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
+    STATUS = "Pick"
+    AVOIDANCE_FLAG = True  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，防止在任务过程中就进入终点避障状态
     LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2, -0.6]  # 当检测不到线时向左或向右旋转一个角度
@@ -58,14 +58,14 @@ class MainExecutor:
         # 初始化MotionSwitcher
         self.motion_switcher = MotionSwitcherClient()
         self.motion_switcher.Init()
-        # 初始化机械臂控制器
-        self.aruco_arm_controller = ArucoArmController()
         # 初始化RealSense相机
-        self.rs_pipeline = image_process.initialize_camera()
+        self.rs_pipeline, self.rs_profile = image_process.initialize_camera()
         if self.rs_pipeline is None:
             raise Exception("无法初始化RealSense相机，程序退出")
         if DISPLAY_WINDOW:
             cv2.namedWindow("Camera", cv2.WINDOW_NORMAL)
+        # 初始化机械臂控制器
+        self.aruco_arm_controller = ArucoArmController(self.rs_pipeline, self.rs_profile)
 
 
     # 巡线任务主流程
@@ -569,7 +569,9 @@ class MainExecutor:
     def pick(self):
         try:
             print("正在执行夹取任务")
-            self.STATUS = "LineFollow"
+            arucoController = ArucoArmController(self.rs_pipeline, self.rs_profile)
+            arucoController.pick()
+            self.STATUS = "Stop"
         except Exception as e:
             print(f"[pick]程序异常退出: {e}")
             raise e
@@ -607,36 +609,9 @@ class MainExecutor:
             time.sleep(0.05)
             frame = image_process.get_frame_from_camera(self.rs_pipeline)
             # 显示处理后的图像
-            # if DISPLAY_WINDOW and frame is not None:
-            #     cv2.imshow("Camera", frame)
-            #     cv2.waitKey(1)
-
-            color = image_process.detect_color_region(frame)
-            if color != "NONE":
-                print(color)
-
-            # 获取图像尺寸
-            image_bgr = frame
-            height, width = image_bgr.shape[:2]
-            # 计算每个框的坐标
-            box_size = 20
-            half_width = width // 2
-
-            centers = [
-                (width // 4, height // 2),  # 左侧
-                (width // 2, height // 2),  # 中间
-                (3 * width // 4, height // 2),  # 右侧
-            ]
-            image_with_rect = image_bgr.copy()
-            for cx, cy in centers:
-                x1 = max(0, cx - box_size // 2)
-                y1 = max(0, cy - box_size // 2)
-                x2 = min(width, cx + box_size // 2)
-                y2 = min(height, cy + box_size // 2)
-                cv2.rectangle(image_with_rect, (x1, y1), (x2, y2), color = (0, 255, 0), thickness = 1)
-            # 显示带框的图像
-            cv2.imshow('Camera', image_with_rect)
-            cv2.waitKey(1)
+            if DISPLAY_WINDOW and frame is not None:
+                cv2.imshow("Camera", frame)
+                cv2.waitKey(1)
 
 
     # 运行主程序

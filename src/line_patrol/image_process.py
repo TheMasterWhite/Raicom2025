@@ -167,11 +167,11 @@ def initialize_camera():
 
         # 启用彩色流
         config.enable_stream(rs.stream.color, RS_WIDTH, RS_HEIGHT, rs.format.bgr8, RS_FPS)
-
+        config.enable_stream(rs.stream.depth, RS_WIDTH, RS_HEIGHT, rs.format.z16, RS_FPS)
         # 尝试启动相机
-        pipeline.start(config)
+        profile = pipeline.start(config)
         print("RealSense相机初始化成功")
-        return pipeline
+        return pipeline, profile
     except Exception as e:
         print(f"[initialize_camera]RealSense相机初始化失败: {e}")
         raise e
