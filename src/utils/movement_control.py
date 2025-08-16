@@ -68,7 +68,7 @@ def turn_round_right(Client: SportClient):
         Client.Move(0, 0, -1)
         time.sleep(1)
     Client.Move(0, 0, -1)
-    time.sleep(0.8)
+    time.sleep(0.3)
     Client.StopMove()
 
 # 左转90度
