@@ -16,39 +16,10 @@ from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import MotionSwi
 from unitree_sdk2py.go2.video.video_client import VideoClient
 from src.line_patrol.aruco_detector import detect_aruco
 from src.line_patrol import image_process
-from src.line_patrol.calculate_volocity import get_volocity
+from src.line_patrol.calculate_velocity import get_volocity
 from src.utils import movement_control
 from src.avoidance import process_sensor
-from src.pick.ArucoArmController import ArucoArmController
-from dotenv import load_dotenv
-
-# 加载配置文件变量
-load_dotenv(".env")
-NETWORK_INTERFACE = str(os.environ.get("NETWORK_INTERFACE"))
-YAW_RANGE = ast.literal_eval(os.environ.get("YAW_RANGE"))
-ARUCO_STOP_TIME = int(os.environ.get("ARUCO_STOP_TIME"))
-DISPLAY_WINDOW = bool(os.environ.get("DISPLAY_WINDOW"))
-PHASE1_ALIGNMENT_THRESHOLD = int(os.environ.get("PHASE1_ALIGNMENT_THRESHOLD"))
-PHASE2_DISTANCE_THRESHOLD = int(os.environ.get("PHASE2_DISTANCE_THRESHOLD"))
-MIN_SAFE_DISTANCE = int(os.environ.get("MIN_SAFE_DISTANCE"))
-LEFT_WALL_MAX_DISTANCE = int(os.environ.get("LEFT_WALL_MAX_DISTANCE"))
-LEFT_WALL_MIN_DISTANCE = int(os.environ.get("LEFT_WALL_MIN_DISTANCE"))
-
-# 用户可配置参数
-SERIAL_PORT = "/dev/ttyUSB0"  # 串口，根据实际情况修改
-BAUDRATE = 115200  # 波特率
-ARUCO_ID = 0  # ArUco标记ID
-ARUCO_SIZE = 0.08  # ArUco标记尺寸(米)
-POSITION_OFFSET = [70, 30, 120]  # 位置偏置 [X, Y, Z](毫米)
-ARM_SPEED = 0.25  # 机械臂移动速度
-# 这些参数会随同位置指令一起发送到机械臂，以设置末端执行器姿态
-ARM_T = 1.57  # 俯仰角（弧度）
-ARM_R = 0.0  # 滚转角（弧度）
-ARM_G = 1.08  # 夹爪开合（自定义单位或弧度）
-# 坐标转换系数 - 调整这些值可以修正坐标转换误差
-X_SCALE = 1.0  # X轴缩放系数
-Y_SCALE = 1.0  # Y轴缩放系数
-Z_SCALE = 1.0  # Z轴缩放系数
+from src.pick.aruco_arm_controller import ArucoArmController
 
 
 class MainExecutor:
@@ -58,10 +29,8 @@ class MainExecutor:
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，防止在任务过程中就进入终点避障状态
     LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2, -0.6]  # 当检测不到线时向左或向右旋转一个角度
-    NAVIGATION_PHASE = 1  # 避障阶段，第一阶段调整入弯道姿态，第二阶段前进到合适位置，第三阶段左转避障
-
+    NAVIGATION_PHASE = 1  # 避障阶段
     # 配置串口参数
-    PORT_PATH = "/dev/ttyACM0"
     SERIAL_PORT = serial.Serial(
         port = PORT_PATH,
         baudrate = 115200,
@@ -79,19 +48,17 @@ class MainExecutor:
             global NETWORK_INTERFACE
             NETWORK_INTERFACE = sys.argv[1]
         print(f"使用网络接口: {NETWORK_INTERFACE}")
-
         # 初始化DDS通信
         ChannelFactoryInitialize(0, NETWORK_INTERFACE)
         # 初始化SportClient
         self.sport_client = SportClient()
         self.sport_client.SetTimeout(10.0)
         self.sport_client.Init()
-
+        # 初始化MotionSwitcher
         self.motion_switcher = MotionSwitcherClient()
         self.motion_switcher.Init()
-
+        # 初始化机械臂控制器
         self.aruco_arm_controller = ArucoArmController()
-
         # 初始化RealSense相机
         self.rs_pipeline = image_process.initialize_camera()
         if self.rs_pipeline is None:
@@ -202,8 +169,8 @@ class MainExecutor:
             raise e
 
 
-    # 避障任务主流程
-    def avoidance(self):
+    # 内圈避障任务主流程
+    def avoidance_inside(self):
         try:
             print("正在执行避障任务")
             # 巡线结束后前往避障初始位置， client为持续时间
@@ -310,6 +277,178 @@ class MainExecutor:
         except Exception as e:
             print(f"[avoidance]程序异常退出: {e}")
             raise e
+
+
+    # 外圈避障任务主流程
+    def avoidance_outside(self):
+
+        # 巡线结束后前往避障初始位置
+        self.sport_client.Move(0, -0.6, 0)
+        time.sleep(2)
+        self.sport_client.Move(1.2, 0, 0)
+        time.sleep(2)
+        self.sport_client.StopMove()
+        print("已到达避障初始位置，将开始分阶段导航")
+
+        # 获取各方向的距离
+        sensor_data = process_sensor.collect_sensor_data(self.SERIAL_PORT)
+        front_distance = sensor_data['C']  # 正前方
+        left_front_distance = sensor_data['B']  # 左侧偏前方
+        right_front_distance = sensor_data['E']  # 右侧前方
+        back_distance = sensor_data['D']  # 右前方
+        left_back_distance = sensor_data['A']  # 左侧偏后方
+        right_back_distance = sensor_data['F']  # 右侧后方
+
+        # 打印传感器数据和当前阶段
+        print(f"\n当前导航阶段: {self.NAVIGATION_PHASE}")
+        print(f"正前方(C): {front_distance}mm")
+        print(f"左前方(B): {left_front_distance}mm")
+        print(f"右前方(E): {right_front_distance}mm")
+        print(f"右前方（D): {back_distance}mm")
+        print(f"左后方(A): {left_back_distance}mm")
+        print(f"右后方(F): {right_back_distance}mm")
+        print("分阶段导航程序启动中...")
+
+        # 切换为踏步状态
+        robot.motion_switcher.SelectMode("ai")
+        self.sport_client.ContinuousGait(True)
+
+        # 第一阶段：调整位置并直行
+        while self.NAVIGATION_PHASE == 1:
+            # 采集传感器数据
+            a = collect_sensor_data(serial_port)
+            front_distance = a['C']
+            right_back_distance = a["F"]
+            right_front_distance = a["E"]
+
+            # 打印传感器数据
+            print(f"\n当前导航阶段: {self.NAVIGATION_PHASE}")
+            print(f"正前方(C): {front_distance}mm")
+            print(f"右前方(E): {right_front_distance}mm")
+            print(f"右后方(F): {right_back_distance}mm")
+
+            # 检查是否到达第二阶段距离阈值
+            if front_distance <= PHASE2_DISTANCE_THRESHOLD:
+                print(f"前方距离{front_distance}mm小于阈值{PHASE2_DISTANCE_THRESHOLD}mm，进入转弯阶段")
+                self.NAVIGATION_PHASE = 3
+                self.sport_client.StopMove()
+                break
+
+            # 计算E和F传感器的差值
+            e_f_diff = right_back_distance - right_front_distance
+            print(f"E和F传感器差值: {e_f_diff}mm")
+
+            # 计算右侧平均距离
+            right_avg_distance = (right_back_distance + right_front_distance) / 2
+            print(f"右侧平均距离: {right_avg_distance}mm")
+
+            # 方向调整逻辑
+            if abs(e_f_diff) > PHASE1_ALIGNMENT_THRESHOLD:
+                if e_f_diff > 0:  # F > E，需要左转
+                    print("右后方距离大于右前方距离，小幅度左转")
+                    self.sport_client.Move(0.15, 0, 0.1)  # 向前移动的同时左转
+                else:  # F < E，需要右转
+                    print("右后方距离小于右前方距离，小幅度右转")
+                    self.sport_client.Move(0.15, 0, -0.1)  # 向前移动的同时右转
+            else:
+                # 横向位置调整逻辑
+                if right_avg_distance > RIGHT_WALL_MAX_DISTANCE1:
+                    print(f"右侧距离 {right_avg_distance}mm 大于阈值 {RIGHT_WALL_MAX_DISTANCE1}mm，向右平移")
+                    self.sport_client.Move(0.15, -0.05, 0)  # 向前移动的同时向右平移
+                elif right_avg_distance < RIGHT_WALL_MIN_DISTANCE1:
+                    print(f"右侧距离 {right_avg_distance}mm 小于阈值 {RIGHT_WALL_MIN_DISTANCE1}mm，向左平移")
+                    self.sport_client.Move(0.15, 0.05, 0)  # 向前移动的同时向左平移
+                else:
+                    print("位置合适，直行前进")
+                    self.sport_client.Move(0.15, 0, 0)  # 直行前进
+
+            # 短暂执行后停止，等待下一次调整
+            time.sleep(0.3)
+            self.sport_client.StopMove()
+            time.sleep(0.1)  # 短暂停顿，准备下一次数据采集
+
+        # 第三阶段：转弯
+        if self.NAVIGATION_PHASE == 3:
+            print("执行第三阶段转弯")
+            for i in range(3):
+                self.sport_client.Move(0, 0, 1.1)
+                time.sleep(0.2)
+                self.sport_client.StopMove()
+
+                self.sport_client.Move(0.2, 0, 0.2)
+                time.sleep(0.3)
+                self.sport_client.StopMove()
+
+            for i in range(4):
+                self.sport_client.Move(0, 0, 1)
+                time.sleep(0.2)
+                self.sport_client.StopMove()
+
+                self.sport_client.Move(0.1, 0, 0)
+                time.sleep(0.3)
+                self.sport_client.StopMove()
+
+            self.NAVIGATION_PHASE = 4
+
+        # 第四阶段：调整位置
+        while self.NAVIGATION_PHASE == 4:
+            print("第四阶段：调整位置")
+            a = collect_sensor_data(serial_port)
+            right_back_distance = a["F"]
+            right_front_distance = a["E"]
+
+            # 计算E和F传感器的差值
+            e_f_diff = right_back_distance - right_front_distance
+            print(f"E和F传感器差值: {e_f_diff}mm")
+
+            # 计算右侧平均距离
+            right_avg_distance = (right_back_distance + right_front_distance) / 2
+            print(f"右侧平均距离: {right_avg_distance}mm")
+
+            if abs(e_f_diff) > PHASE1_ALIGNMENT_THRESHOLD:
+                if e_f_diff > 0:
+                    print("右后方距离大于右前方距离，小幅度左转")
+                    self.sport_client.Move(0, 0, 0.2)
+                    time.sleep(0.3)
+                    self.sport_client.StopMove()
+                else:
+                    print("右后方距离小于右前方距离，小幅度右转")
+                    self.sport_client.Move(0, 0, -0.2)
+                    time.sleep(0.3)
+                    self.sport_client.StopMove()
+            else:
+                # 横向位置调整
+                if right_avg_distance > RIGHT_WALL_MAX_DISTANCE2:
+                    print(f"右侧距离 {right_avg_distance}mm 大于阈值 {RIGHT_WALL_MAX_DISTANCE2}mm，向右平移")
+                    self.sport_client.Move(0, -0.05, 0)
+                    time.sleep(0.3)
+                    self.sport_client.StopMove()
+                elif right_avg_distance < RIGHT_WALL_MIN_DISTANCE2:
+                    print(f"右侧距离 {right_avg_distance}mm 小于阈值 {RIGHT_WALL_MIN_DISTANCE2}mm，向左平移")
+                    self.sport_client.Move(0, 0.05, 0)
+                    time.sleep(0.3)
+                    self.sport_client.StopMove()
+                else:
+                    self.NAVIGATION_PHASE = 5
+                    print("位置合适，进入第五阶段")
+
+        # 第五阶段：直行
+        while self.NAVIGATION_PHASE == 5:
+            print("第五阶段：直行")
+            for i in range(4):
+                self.sport_client.Move(0.6, 0, -0.05)
+                time.sleep(0.5)
+                self.sport_client.StopMove()
+            self.NAVIGATION_PHASE = 6
+
+        # 第六阶段：最终调整
+        while self.NAVIGATION_PHASE == 6:
+            print("执行第六阶段")
+            for i in range(3):
+                self.sport_client.Move(0, 0.35, 0)
+                time.sleep(0.3)
+                self.sport_client.StopMove()
+            break
 
 
     # 第一次放置任务主流程
@@ -521,7 +660,7 @@ class MainExecutor:
                     self.line_follow()
                 elif self.STATUS == "Avoidance":
                     print("执行避障任务")
-                    self.avoidance()
+                    self.avoidance_outside()
                 elif self.STATUS == "Place1":
                     print("执行第一次放置物资任务")
                     self.place1()
