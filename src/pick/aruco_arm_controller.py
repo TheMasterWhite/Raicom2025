@@ -7,7 +7,6 @@ import threading
 import json
 import sys
 import signal
-from src import *
 
 # 用户可配置参数
 SERIAL_PORT = "/dev/ttyUSB0"  # 串口，根据实际情况修改
@@ -34,7 +33,7 @@ DEBUG_MODE = True
 
 
 class ArucoArmController:
-    def __init__(self, CameraPipeline):
+    def __init__(self):
         # 线程退出标志
         self.running = True
 
