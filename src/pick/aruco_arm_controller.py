@@ -7,33 +7,14 @@ import threading
 import json
 import sys
 import signal
-
-# 用户可配置参数
-SERIAL_PORT = "/dev/ttyUSB0"  # 串口，根据实际情况修改
-BAUDRATE = 115200  # 波特率
-ARUCO_ID = 3  # ArUco标记ID
-ARUCO_SIZE = 0.025  # ArUco标记尺寸(米)
-POSITION_OFFSET = [70, 50, 120]  # 位置偏置 [X, Y, Z](毫米)
-ARM_SPEED = 0.25  # 机械臂移动速度
-
-# ------------------ 新增默认姿态参数 ------------------
-# 这些参数会随同位置指令一起发送到机械臂，以设置末端执行器姿态
-ARM_T = 1.57  # 俯仰角（弧度）
-ARM_R = 0.0  # 滚转角（弧度）
-ARM_G = 1.08  # 夹爪开合（自定义单位或弧度）
-# ------------------------------------------------------
-
-# 坐标转换系数 - 调整这些值可以修正坐标转换误差
-X_SCALE = 1.0  # X轴缩放系数
-Y_SCALE = 1.0  # Y轴缩放系数
-Z_SCALE = 1.0  # Z轴缩放系数
+from src import *
 
 # 调试模式 - 设置为True可以显示更多调试信息
 DEBUG_MODE = True
 
 
 class ArucoArmController:
-    def __init__(self):
+    def __init__(self, CameraPipeline):
         # 线程退出标志
         self.running = True
 
@@ -65,11 +46,9 @@ class ArucoArmController:
 
         try:
             # 启动相机
-            self.profile = self.pipeline.start(self.config)
-
+            self.profile = CameraPipeline
             # 获取相机内参
             self.get_camera_intrinsics()
-
             # 创建对齐对象
             self.align = rs.align(rs.stream.color)
 
