@@ -29,6 +29,7 @@ class MainExecutor:
     AVOIDANCE_FLAG = True  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，防止在任务过程中就进入终点避障状态
+    CAMERA_HIGH_POS = False  # 标记第一段循迹是否已提高相机，如果提高了相机还没有检测到线就进入避障
     LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2, -0.6]  # 当检测不到线时向左或向右旋转一个角度
     NAVIGATION_PHASE = 1  # 避障阶段
     # 配置串口参数
@@ -153,15 +154,22 @@ class MainExecutor:
                     # 如果未检测到线
                     print("未检测到线")
                     if self.AVOIDANCE_FLAG is False:
-                        self.STATUS = "Avoidance"
-                        return
+                        if self.CAMERA_HIGH_POS is False:
+                            # self.aruco_arm_controller.line_follow_hight()
+                            self.CAMERA_HIGH_POS = True
+                            continue
+                        else:
+                            self.STATUS = "Avoidance"
+                            return
                     else:
                         # 方向修正完毕之后还没找到线就退出
                         if correct_time >= len(self.LINE_CORRECT_TIME):
+                            print("巡线方向修正-后退")
                             movement_control.move(-0.5, 0, 0, self.sport_client, 1)
                             return
                         # 向左和向右修正方向
                         else:
+                            print("巡线方向修正-偏转")
                             movement_control.turn(self.sport_client, self.LINE_CORRECT_TIME[correct_time])
                             correct_time += 1
 
@@ -174,8 +182,9 @@ class MainExecutor:
     def avoidance_inside(self):
         try:
             print("正在执行避障任务")
+            # self.aruco_arm_controller.fold()
             # 巡线结束后前往避障初始位置， client为持续时间
-            self.sport_client.Move(0.4, 0.3, 0.1)
+            self.sport_client.Move(0.59, 0.18, 0.1)
             time.sleep(3)
             self.sport_client.StopMove()
             print("已到达初始位置")
@@ -265,16 +274,17 @@ class MainExecutor:
             for i in range(3):
                 movement_control.move(0.3, 0, 0, self.sport_client, 0.3)
 
-            for i in range(5):
-                movement_control.move(0.3, 0, 0.3, self.sport_client, 0.3)
+            for i in range(3):
+                movement_control.move(0.4, 0, 0.3, self.sport_client, 0.3)
 
             for i in range(3):
                 movement_control.move(-0.1, -0.4, 0, self.sport_client, 0.3)
 
             self.AVOIDANCE_FLAG = True
             self.STATUS = "LineFollow"
-            # self.motion_switcher.SelectMode("ai")
-            self.sport_client.FreeWalk(True)
+            # self.aruco_arm_controller.line_follow()
+            time.sleep(3)
+            self.motion_switcher.SelectMode("ai")
         except Exception as e:
             print(f"[avoidance]程序异常退出: {e}")
             raise e
@@ -456,8 +466,71 @@ class MainExecutor:
     def place1(self):
         try:
             print("正在执行第一次放置任务")
-            self.sport_client.Stretch()
-            time.sleep(1)
+            movement_control.move(0.5, 0, 0, self.sport_client, 0.5)
+            forward_time = 8.5  # 前进时间，时间颗粒度为0.5s
+            # 前进巡线阶段
+            while True:
+                if forward_time <= 0:
+                    break
+                forward_time -= 0.5
+                time.sleep(0.5)  # 控制循环频率
+                prev_error = 0
+                # 从RealSense相机获取图像
+                frame = image_process.get_frame_from_camera(self.rs_pipeline)
+                if frame is None:
+                    print("图像采集错误，跳过...")
+                    time.sleep(0.1)
+                    continue
+
+                # 检测线并计算转向
+                centers, line_center_x, yaw_output = image_process.compute_center(frame, YAW_RANGE)
+                processed_frame = image_process.draw_line(frame, centers, line_center_x)
+                # 显示处理后的图像
+                if DISPLAY_WINDOW and processed_frame is not None:
+                    cv2.imshow("Camera", processed_frame)
+                    cv2.waitKey(1)
+
+                # 根据线位置计算控制输出
+                if line_center_x != -1:  # 如果检测到线
+                    forward_speed, lateral_speed, pid_output, error = get_volocity(frame,
+                                                                                   line_center_x,
+                                                                                   prev_error)
+                    # 控制运动
+                    movement_control.move(XSpeed = forward_speed,
+                                          YSpeed = lateral_speed,
+                                          YawSpeed = pid_output,
+                                          Client = self.sport_client)
+                    print(f"控制: 前进={forward_speed:.3f}, 横向={lateral_speed:.3f}, 偏航={pid_output:.3f}")
+
+                    # 保存当前误差用于下一次迭代
+                    prev_error = error
+
+                else:  # 如果未检测到线
+                    print("未检测到线")
+
+            movement_control.move(0, 0.2, 0, self.sport_client, 1)
+            # 执行放置动作
+            time.sleep(5)
+            self.aruco_arm_controller.place()
+            self.aruco_arm_controller.fold()
+
+
+        except Exception as e:
+            print(f"[place1]程序异常退出: {e}")
+            raise e
+
+        finally:
+            self.STATUS = "Pick"
+            self.PICK_FLAG = True
+
+
+    # 第二次放置任务主流程
+    def place2(self):
+        try:
+            print("正在执行第二次放置任务")
+            self.STATUS = "LineFollow"
+            return
+
             forward_time = 8.5  # 前进时间，时间颗粒度为0.5s
             # 前进巡线阶段
             while True:
@@ -500,65 +573,7 @@ class MainExecutor:
                     print("未检测到线")
 
             # 执行放置动作
-            self.sport_client.Stretch()
-            time.sleep(1)
-
-        except Exception as e:
-            print(f"[place1]程序异常退出: {e}")
-            raise e
-
-        finally:
-            self.STATUS = "Pick"
-            self.PICK_FLAG = True
-
-
-    # 第二次放置任务主流程
-    def place2(self):
-        try:
-            print("正在执行第二次放置任务")
-            forward_time = 10  # 前进时间，时间颗粒度为0.5s
-            # 前进巡线阶段
-            while True:
-                if forward_time <= 0:
-                    break
-                forward_time -= 0.5
-                time.sleep(0.5)  # 控制循环频率
-                prev_error = 0
-                # 从RealSense相机获取图像
-                frame = image_process.get_frame_from_camera(self.rs_pipeline)
-                if frame is None:
-                    print("图像采集错误，跳过...")
-                    time.sleep(0.1)
-                    continue
-
-                # 检测线并计算转向
-                processed_frame, line_center_x, yaw_output = image_process.compute_center(frame, YAW_RANGE)
-
-                # 显示处理后的图像
-                if DISPLAY_WINDOW and processed_frame is not None:
-                    cv2.imshow("Camera", processed_frame)
-                    cv2.waitKey(1)
-
-                # 根据线位置计算控制输出
-                if line_center_x != -1:  # 如果检测到线
-                    forward_speed, lateral_speed, pid_output, error = get_volocity(processed_frame,
-                                                                                   line_center_x,
-                                                                                   prev_error)
-                    # 控制运动
-                    movement_control.move(XSpeed = forward_speed,
-                                          YSpeed = lateral_speed,
-                                          YawSpeed = pid_output,
-                                          Client = self.sport_client)
-                    print(f"控制: 前进={forward_speed:.3f}, 横向={lateral_speed:.3f}, 偏航={pid_output:.3f}")
-                    # 保存当前误差用于下一次迭代
-                    prev_error = error
-
-                else:  # 如果未检测到线
-                    print("未检测到线")
-
-            # 放置阶段执行动作
-            time.sleep(2)
-            self.STATUS = "LineFollow"
+            time.sleep(3)
 
         except Exception as e:
             print(f"[place2]程序异常退出: {e}")
@@ -582,7 +597,7 @@ class MainExecutor:
         try:
             print("正在执行上台阶任务")
             xVol = 0.5
-            movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 3)
+            movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 3.6)
             movement_control.turn_left(self.sport_client)
             movement_control.move(xVol, 0, 0, Client = self.sport_client, Second = 2)
             movement_control.move(0, 0, 1, Client = self.sport_client, Second = 1.5)
@@ -614,16 +629,21 @@ class MainExecutor:
                 cv2.waitKey(1)
 
 
+
     # 运行主程序
     def run(self):
         wait_time = 1  # 启动程序之后等待时间
         print(f"多模态巡检主程序已启动，等待{wait_time}秒后启动")
         time.sleep(wait_time)
         try:
-            # 向前跳
-            # self.sport_client.FrontJump()
             self.motion_switcher.SelectMode("ai")
-            self.sport_client.FreeWalk(True)
+            time.sleep(1)
+            if self.STATUS != "Test":
+                movement_control.move(0, 0.5, 0, self.sport_client, 1.5)
+                movement_control.move(0.5, 0, 0, self.sport_client, 1.8)
+                movement_control.move(0, -0.5, 0, self.sport_client, 2)
+                # print("jump")
+                # self.sport_client.FrontJump()
             while True:
                 # 0.5秒检测一次任务状态
                 time.sleep(0.5)
@@ -667,6 +687,7 @@ class MainExecutor:
             # 关闭图像窗口
             if DISPLAY_WINDOW:
                 cv2.destroyAllWindows()
+            self.motion_switcher.SelectMode("ai")
 
 
 if __name__ == "__main__":
