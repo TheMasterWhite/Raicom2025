@@ -1,13 +1,6 @@
 import os
 import ast
-
-KP = float(os.environ.get("KP"))
-KD = float(os.environ.get("KD"))
-KI = float(os.environ.get("KI"))
-FORWARD_SPEED = float(os.environ.get("FORWARD_SPEED"))
-SLOW_SPEED = float(os.environ.get("SLOW_SPEED"))
-YAW_RANGE = ast.literal_eval(os.environ.get("YAW_RANGE"))
-LATERAL_K = float(os.environ.get("LATERAL_K"))
+from src import *
 
 
 # 传入视频帧、中心X坐标和前一次偏差，返回前进速度、横向速度和角速度输出

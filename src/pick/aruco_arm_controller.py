@@ -33,7 +33,7 @@ DEBUG_MODE = True
 
 
 class ArucoArmController:
-    def __init__(self):
+    def __init__(self, CameraPipeline):
         # 线程退出标志
         self.running = True
 

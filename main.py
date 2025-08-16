@@ -14,6 +14,7 @@ from unitree_sdk2py.core.channel import ChannelFactoryInitialize
 from unitree_sdk2py.go2.sport.sport_client import SportClient
 from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import MotionSwitcherClient
 from unitree_sdk2py.go2.video.video_client import VideoClient
+from src import *
 from src.line_patrol.aruco_detector import detect_aruco
 from src.line_patrol import image_process
 from src.line_patrol.calculate_velocity import get_volocity
@@ -25,7 +26,7 @@ from src.pick.aruco_arm_controller import ArucoArmController
 class MainExecutor:
     # 当前任务状态，停止STOP、巡线LineFollow、避障Avoidance、第一次放置Place1、第二次放置Place2、夹取Pick、上台阶UpStairs、测试Test
     STATUS = "LineFollow"
-    AVOIDANCE_FLAG = True  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
+    AVOIDANCE_FLAG = False  # 标记是否已完成避障，如果找不到线却完成未避障就进入避障状态
     PICK_FLAG = False  # 标记是否已完成第一次放置夹取动作，如果第二次检测到Aruco码就掉头继续巡线
     UPSTAIRS_FLAG = False  # 标记是否已完成上下楼梯任务，防止在任务过程中就进入终点避障状态
     LINE_CORRECT_TIME = [-0.2, -0.2, -0.2, 0.6, 0.2, 0.2, 0.2, -0.6]  # 当检测不到线时向左或向右旋转一个角度
@@ -71,7 +72,7 @@ class MainExecutor:
     def line_follow(self):
         try:
             # 超过n次未检测到线就进入避障状态
-            switch_count = int(os.environ.get("AVOIDANCE_SWITCH_COUNT"))
+            switch_count = AVOIDANCE_SWITCH_COUNT
             correct_time = 0  # 修正次数
             while True:
                 time.sleep(0.5)  # 控制循环频率
@@ -283,7 +284,7 @@ class MainExecutor:
     def avoidance_outside(self):
 
         # 巡线结束后前往避障初始位置
-        self.sport_client.Move(0, -0.6, 0)
+        self.sport_client.Move(0, -0.4, 0)
         time.sleep(2)
         self.sport_client.Move(1.2, 0, 0)
         time.sleep(2)
@@ -310,13 +311,13 @@ class MainExecutor:
         print("分阶段导航程序启动中...")
 
         # 切换为踏步状态
-        robot.motion_switcher.SelectMode("ai")
+        self.motion_switcher.SelectMode("ai")
         self.sport_client.ContinuousGait(True)
 
         # 第一阶段：调整位置并直行
         while self.NAVIGATION_PHASE == 1:
             # 采集传感器数据
-            a = collect_sensor_data(serial_port)
+            a = process_sensor.collect_sensor_data(self.SERIAL_PORT)
             front_distance = a['C']
             right_back_distance = a["F"]
             right_front_distance = a["E"]
@@ -393,7 +394,7 @@ class MainExecutor:
         # 第四阶段：调整位置
         while self.NAVIGATION_PHASE == 4:
             print("第四阶段：调整位置")
-            a = collect_sensor_data(serial_port)
+            a = process_sensor.collect_sensor_data(self.SERIAL_PORT)
             right_back_distance = a["F"]
             right_front_distance = a["E"]
 
