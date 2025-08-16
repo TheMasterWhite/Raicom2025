@@ -31,5 +31,3 @@ def image_data_to_cv2(image_data):
     except Exception as e:
         print(f"图像处理错误: {e}")
         return None
-
-# Add more utility functions as needed 

@@ -3,24 +3,20 @@ import time
 import re
 import numpy as np
 import os
+from src import *
 
-#
+# 传感器安全距离配置（单位：毫米）
 # 为L形窄拐角的传感器安全距离配置（单位：毫米）
 SAFE_DISTANCE = {
     'A': 100,  # 左侧偏后传感器安全距离
     'B': 100,  # 左侧偏前传感器安全距离
     'C': 220,  # 正前方传感器安全距离
     'D': 200,  # 右前方传感器安全距离
-    'E': 150,  # 右侧偏前传感器安全距离
-    'F': 150  # 右侧偏后传感器安全距离
+    'E': 100,  # 右侧偏前传感器安全距离
+    'F': 100  # 右侧偏后传感器安全距离
 }
-
-# 传感器数据处理相关参数
-SAMPLE_COUNT = int(os.environ.get("SAMPLE_COUNT"))
-MAX_DEVIATION = float(os.environ.get("SAMPLE_COUNT"))
-BUFFER_SIZE = int(os.environ.get("BUFFER_SIZE"))
 # 传感器数据缓存，用于存储历史数据
-SENSOR_DATA_BUFFER = {
+sensor_data_buffer = {
     'A': [],  # 左侧偏后
     'B': [],  # 左侧偏前
     'C': [],  # 正前方
@@ -84,13 +80,13 @@ def collect_sensor_data(serial_port):
             final_value = sum(sensor_samples) / len(sensor_samples)
 
         # 更新传感器数据缓存
-        SENSOR_DATA_BUFFER[sensor].append(int(final_value))
-        if len(SENSOR_DATA_BUFFER[sensor]) > BUFFER_SIZE:
-            SENSOR_DATA_BUFFER[sensor].pop(0)
+        sensor_data_buffer[sensor].append(int(final_value))
+        if len(sensor_data_buffer[sensor]) > BUFFER_SIZE:
+            sensor_data_buffer[sensor].pop(0)
 
         # 使用缓存中的数据计算平滑后的值
-        if SENSOR_DATA_BUFFER[sensor]:
-            result[sensor] = int(sum(SENSOR_DATA_BUFFER[sensor]) / len(SENSOR_DATA_BUFFER[sensor]))
+        if sensor_data_buffer[sensor]:
+            result[sensor] = int(sum(sensor_data_buffer[sensor]) / len(sensor_data_buffer[sensor]))
         else:
             result[sensor] = int(final_value)
 
