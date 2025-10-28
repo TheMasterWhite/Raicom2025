@@ -56,20 +56,21 @@ def turn(Client: SportClient, Second = 0):
 
 
 # 向左旋转180度
-def turn_round_left(Client: SportClient):
+def turn_around_left(Client: SportClient):
     for i in range(4):
         Client.Move(0, 0, 1)
         time.sleep(1)
 
 
 # 向右旋转180度
-def turn_round_right(Client: SportClient):
+def turn_around_right(Client: SportClient):
     for i in range(3):
         Client.Move(0, 0, -1)
         time.sleep(1)
     Client.Move(0, 0, -1)
     time.sleep(0.3)
     Client.StopMove()
+
 
 # 左转90度
 def turn_left(Client: SportClient):
