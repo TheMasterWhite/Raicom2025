@@ -1,9 +1,9 @@
-#|-----------------------------------------------------------------------------------------|
-#| @Main Author: TheMasterWhite                                                            |
-#| @Last Updated: 2025-08-22                                                               |
-#| @GitHub: https://github.com/TheMasterWhite                                              |
-#| @Postscript: 同学你好！欢迎阅读我们的Raicom2025四足多模态巡检项目源码，预祝你在省赛国赛中取得好成绩！   |
-#|-----------------------------------------------------------------------------------------|
+# |-----------------------------------------------------------------------------------------|
+# | @Main Author: TheMasterWhite                                                            |
+# | @Last Updated: 2025-08-22                                                               |
+# | @GitHub: https://github.com/TheMasterWhite                                              |
+# | @Postscript: 同学你好！欢迎阅读我们的Raicom2025四足多模态巡检项目源码，预祝你在省赛国赛中取得好成绩！   |
+# |-----------------------------------------------------------------------------------------|
 import os
 import time
 import sys
@@ -635,7 +635,6 @@ class MainExecutor:
                 cv2.waitKey(1)
 
 
-
     # 运行主程序
     def run(self):
         wait_time = 1  # 启动程序之后等待时间
@@ -644,6 +643,7 @@ class MainExecutor:
         try:
             self.motion_switcher.SelectMode("ai")
             time.sleep(1)
+            # 起点避障
             if self.STATUS != "Test":
                 movement_control.move(0, 0.5, 0, self.sport_client, 1.5)
                 movement_control.move(0.5, 0, 0, self.sport_client, 1.8)
